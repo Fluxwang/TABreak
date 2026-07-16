@@ -15,6 +15,8 @@ if (!gotLock) {
 }
 
 let mainWindow = null;
+let settingsWindow = null;
+let statsWindow = null;
 let tray = null;
 let isQuitting = false;
 let settings = null;
@@ -56,7 +58,7 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 
   mainWindow.on('close', (event) => {
-    if (!isQuitting) {
+    if (!isQuitting && settings.minimizeToTray) {
       event.preventDefault();
       mainWindow.hide();
     }
@@ -67,6 +69,62 @@ function showMainWindow() {
   if (!mainWindow) return;
   mainWindow.show();
   mainWindow.focus();
+}
+
+function createSettingsWindow() {
+  if (settingsWindow) {
+    settingsWindow.show();
+    settingsWindow.focus();
+    return;
+  }
+  settingsWindow = new BrowserWindow({
+    width: 760,
+    height: 560,
+    minWidth: 640,
+    minHeight: 460,
+    icon: ICON_PATH,
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  settingsWindow.setMenuBarVisibility(false);
+  settingsWindow.loadFile(path.join(__dirname, '..', 'renderer', 'settings.html'));
+  settingsWindow.on('closed', () => {
+    settingsWindow = null;
+  });
+}
+
+function createStatsWindow() {
+  if (statsWindow) {
+    statsWindow.show();
+    statsWindow.focus();
+    return;
+  }
+  statsWindow = new BrowserWindow({
+    width: 760,
+    height: 520,
+    minWidth: 620,
+    minHeight: 420,
+    icon: ICON_PATH,
+    webPreferences: {
+      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  statsWindow.setMenuBarVisibility(false);
+  statsWindow.loadFile(path.join(__dirname, '..', 'renderer', 'stats.html'));
+  statsWindow.on('closed', () => {
+    statsWindow = null;
+  });
+}
+
+function pickBreakMessage() {
+  const messages = settings.breakMessages;
+  if (!messages || messages.length === 0) return '';
+  return messages[Math.floor(Math.random() * messages.length)];
 }
 
 function createTray() {
@@ -87,6 +145,8 @@ function updateTrayMenu() {
     { label: statusLabel, enabled: false },
     { type: 'separator' },
     { label: '显示主界面', click: showMainWindow },
+    { label: '设置', click: createSettingsWindow },
+    { label: '统计', click: createStatsWindow },
     { type: 'separator' },
     { label: '退出', click: () => { isQuitting = true; app.quit(); } },
   ]);
@@ -112,6 +172,10 @@ app.on('second-instance', () => {
 app.whenReady().then(() => {
   settings = loadSettings();
   applyAutoLaunch(settings.autoLaunch);
+  timer.setDurations({
+    focusDurationMs: settings.focusMinutes * 60 * 1000,
+    breakDurationMs: settings.breakMinutes * 60 * 1000,
+  });
 
   createWindow();
   createTray();
@@ -120,7 +184,8 @@ app.whenReady().then(() => {
   timer.on('focus-ended', () => {
     showNotification({
       title: '该休息一下了',
-      body: '已经专注了一段时间,起来走走吧',
+      body: pickBreakMessage() || '已经专注了一段时间,起来走走吧',
+      silent: !settings.soundEnabled,
       onClick: showMainWindow,
     });
     showMainWindow();
@@ -129,6 +194,7 @@ app.whenReady().then(() => {
     showNotification({
       title: '休息结束',
       body: '准备好了吗?要继续专注了吗?',
+      silent: !settings.soundEnabled,
       onClick: showMainWindow,
     });
     showMainWindow();
@@ -179,3 +245,26 @@ ipcMain.handle('set-autolaunch', (_event, enabled) => {
   applyAutoLaunch(enabled);
   return settings.autoLaunch;
 });
+
+ipcMain.handle('get-settings', () => settings);
+
+ipcMain.handle('set-settings', (_event, patch) => {
+  settings = { ...settings, ...patch };
+  saveSettings(settings);
+  if (patch.focusMinutes || patch.breakMinutes) {
+    timer.setDurations({
+      focusDurationMs: settings.focusMinutes * 60 * 1000,
+      breakDurationMs: settings.breakMinutes * 60 * 1000,
+    });
+  }
+  return settings;
+});
+
+ipcMain.handle('open-settings-window', () => createSettingsWindow());
+
+ipcMain.handle('open-stats-window', () => createStatsWindow());
+
+ipcMain.handle('get-app-version', () => ({
+  app: app.getVersion(),
+  electron: process.versions.electron,
+}));

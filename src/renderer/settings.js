@@ -1,0 +1,177 @@
+const navItems = [...document.querySelectorAll('.navitem')];
+const panels = [...document.querySelectorAll('.tab-panel')];
+
+const themeToggleEl = document.getElementById('themeToggle');
+const themeIconSunEl = document.getElementById('themeIconSun');
+const themeIconMoonEl = document.getElementById('themeIconMoon');
+
+const focusRangeEl = document.getElementById('focusRange');
+const focusAmountEl = document.getElementById('focusAmount');
+const breakRangeEl = document.getElementById('breakRange');
+const breakAmountEl = document.getElementById('breakAmount');
+const swAutoLaunchEl = document.getElementById('swAutoLaunch');
+const swMinimizeToTrayEl = document.getElementById('swMinimizeToTray');
+const segBreakModeEl = document.getElementById('segBreakMode');
+const swSoundEl = document.getElementById('swSound');
+const breakMessagesEl = document.getElementById('breakMessages');
+const swFullscreenSilenceEl = document.getElementById('swFullscreenSilence');
+const swMeetingQuietEl = document.getElementById('swMeetingQuiet');
+const openStatsBtnEl = document.getElementById('openStatsBtn');
+const aboutVersionEl = document.getElementById('aboutVersion');
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  themeIconSunEl.classList.toggle('hidden', theme === 'dark');
+  themeIconMoonEl.classList.toggle('hidden', theme !== 'dark');
+  localStorage.setItem('theme', theme);
+}
+
+function initTheme() {
+  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const saved = localStorage.getItem('theme');
+  applyTheme(saved || (prefersDark ? 'dark' : 'light'));
+  themeToggleEl.onclick = () => {
+    const current = document.documentElement.getAttribute('data-theme');
+    applyTheme(current === 'dark' ? 'light' : 'dark');
+  };
+}
+
+function initTabs() {
+  navItems.forEach((btn) => {
+    btn.onclick = () => {
+      const tab = btn.dataset.tab;
+      navItems.forEach((b) => b.classList.toggle('active', b === btn));
+      panels.forEach((p) => p.classList.toggle('hidden', p.dataset.panel !== tab));
+    };
+  });
+  navItems[0].classList.add('active');
+}
+
+function setSwitch(el, on) {
+  el.classList.toggle('on', on);
+}
+
+function isOn(el) {
+  return el.classList.contains('on');
+}
+
+function highlightPreset(container, value) {
+  container.querySelectorAll('.preset-btn').forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.value) === value);
+  });
+}
+
+function highlightSeg(container, value) {
+  container.querySelectorAll('.seg-opt').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.value === value);
+  });
+}
+
+async function init() {
+  initTheme();
+  initTabs();
+
+  const settings = await window.api.getSettings();
+  const autoLaunch = await window.api.getAutoLaunch();
+
+  focusRangeEl.value = settings.focusMinutes;
+  focusAmountEl.textContent = `${settings.focusMinutes} 分钟`;
+  highlightPreset(document.querySelector('[data-presets="focus"]'), settings.focusMinutes);
+
+  breakRangeEl.value = settings.breakMinutes;
+  breakAmountEl.textContent = `${settings.breakMinutes} 分钟`;
+  highlightPreset(document.querySelector('[data-presets="break"]'), settings.breakMinutes);
+
+  setSwitch(swAutoLaunchEl, autoLaunch);
+  setSwitch(swMinimizeToTrayEl, settings.minimizeToTray);
+  highlightSeg(segBreakModeEl, settings.breakMode);
+  setSwitch(swSoundEl, settings.soundEnabled);
+  breakMessagesEl.value = settings.breakMessages.join('\n');
+  setSwitch(swFullscreenSilenceEl, settings.autoSilenceFullscreen);
+  setSwitch(swMeetingQuietEl, settings.quietDuringMeetings);
+
+  const version = await window.api.getAppVersion();
+  aboutVersionEl.textContent = `版本 ${version.app} · Electron ${version.electron}`;
+
+  focusRangeEl.oninput = () => {
+    const value = Number(focusRangeEl.value);
+    focusAmountEl.textContent = `${value} 分钟`;
+    highlightPreset(document.querySelector('[data-presets="focus"]'), value);
+  };
+  focusRangeEl.onchange = () => {
+    window.api.setSettings({ focusMinutes: Number(focusRangeEl.value) });
+  };
+  document.querySelector('[data-presets="focus"]').querySelectorAll('.preset-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const value = Number(btn.dataset.value);
+      focusRangeEl.value = value;
+      focusAmountEl.textContent = `${value} 分钟`;
+      highlightPreset(document.querySelector('[data-presets="focus"]'), value);
+      window.api.setSettings({ focusMinutes: value });
+    };
+  });
+
+  breakRangeEl.oninput = () => {
+    const value = Number(breakRangeEl.value);
+    breakAmountEl.textContent = `${value} 分钟`;
+    highlightPreset(document.querySelector('[data-presets="break"]'), value);
+  };
+  breakRangeEl.onchange = () => {
+    window.api.setSettings({ breakMinutes: Number(breakRangeEl.value) });
+  };
+  document.querySelector('[data-presets="break"]').querySelectorAll('.preset-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const value = Number(btn.dataset.value);
+      breakRangeEl.value = value;
+      breakAmountEl.textContent = `${value} 分钟`;
+      highlightPreset(document.querySelector('[data-presets="break"]'), value);
+      window.api.setSettings({ breakMinutes: value });
+    };
+  });
+
+  swAutoLaunchEl.onclick = () => {
+    const next = !isOn(swAutoLaunchEl);
+    setSwitch(swAutoLaunchEl, next);
+    window.api.setAutoLaunch(next);
+  };
+  swMinimizeToTrayEl.onclick = () => {
+    const next = !isOn(swMinimizeToTrayEl);
+    setSwitch(swMinimizeToTrayEl, next);
+    window.api.setSettings({ minimizeToTray: next });
+  };
+
+  segBreakModeEl.querySelectorAll('.seg-opt').forEach((btn) => {
+    btn.onclick = () => {
+      highlightSeg(segBreakModeEl, btn.dataset.value);
+      window.api.setSettings({ breakMode: btn.dataset.value });
+    };
+  });
+
+  swSoundEl.onclick = () => {
+    const next = !isOn(swSoundEl);
+    setSwitch(swSoundEl, next);
+    window.api.setSettings({ soundEnabled: next });
+  };
+
+  breakMessagesEl.onchange = () => {
+    const lines = breakMessagesEl.value.split('\n').map((line) => line.trim()).filter(Boolean);
+    window.api.setSettings({ breakMessages: lines });
+  };
+
+  swFullscreenSilenceEl.onclick = () => {
+    const next = !isOn(swFullscreenSilenceEl);
+    setSwitch(swFullscreenSilenceEl, next);
+    window.api.setSettings({ autoSilenceFullscreen: next });
+  };
+  swMeetingQuietEl.onclick = () => {
+    const next = !isOn(swMeetingQuietEl);
+    setSwitch(swMeetingQuietEl, next);
+    window.api.setSettings({ quietDuringMeetings: next });
+  };
+
+  openStatsBtnEl.onclick = () => {
+    window.api.openStatsWindow();
+  };
+}
+
+init();

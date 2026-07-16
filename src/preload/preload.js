@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld('api', {
   cancelFocus: () => ipcRenderer.invoke('cancel-focus'),
   getAutoLaunch: () => ipcRenderer.invoke('get-autolaunch'),
   setAutoLaunch: (enabled) => ipcRenderer.invoke('set-autolaunch', enabled),
+  getSettings: () => ipcRenderer.invoke('get-settings'),
+  setSettings: (patch) => ipcRenderer.invoke('set-settings', patch),
+  openSettingsWindow: () => ipcRenderer.invoke('open-settings-window'),
+  openStatsWindow: () => ipcRenderer.invoke('open-stats-window'),
+  getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   onStateUpdate: (callback) => {
     ipcRenderer.on('state-update', (_event, snapshot) => callback(snapshot));
   },

@@ -17,6 +17,7 @@ const actionButtonEl = document.getElementById('actionButton');
 const secondaryButtonEl = document.getElementById('secondaryButton');
 
 const statsEl = document.getElementById('stats');
+const settingsButtonEl = document.getElementById('settingsButton');
 const themeToggleEl = document.getElementById('themeToggle');
 const themeIconSunEl = document.getElementById('themeIconSun');
 const themeIconMoonEl = document.getElementById('themeIconMoon');
@@ -208,6 +209,7 @@ function initPresets() {
 }
 
 startButtonEl.onclick = onStartFocus;
+settingsButtonEl.onclick = () => window.api.openSettingsWindow();
 
 async function init() {
   setRingDots();

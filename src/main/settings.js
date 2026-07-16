@@ -6,7 +6,22 @@ function getSettingsPath() {
   return path.join(app.getPath('userData'), 'settings.json');
 }
 
-const DEFAULTS = { autoLaunch: true };
+const DEFAULTS = {
+  autoLaunch: true,
+  minimizeToTray: true,
+  focusMinutes: 45,
+  breakMinutes: 10,
+  breakMode: 'force',
+  soundEnabled: true,
+  breakMessages: [
+    '站起来，伸个懒腰吧',
+    '看看窗外六米以外的地方，让眼睛松一松',
+    '接杯水，顺便走两步',
+    '深呼吸三次，把肩膀放下来',
+  ],
+  autoSilenceFullscreen: true,
+  quietDuringMeetings: false,
+};
 
 function loadSettings() {
   try {
