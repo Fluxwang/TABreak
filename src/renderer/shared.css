@@ -159,12 +159,14 @@ h1, h2, h3, p {
 
 /* preset row */
 .presets-row {
-  display: flex;
-  justify-content: space-between;
-  max-width: 260px;
+  position: relative;
+  height: 20px;
 }
 
 .preset-btn {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
   font: 600 12px/1 inherit;
   color: var(--text-secondary);
   cursor: pointer;

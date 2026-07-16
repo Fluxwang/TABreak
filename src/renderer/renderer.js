@@ -147,6 +147,9 @@ function render(snapshot) {
   viewRunningEl.classList.toggle('hidden', isIdle);
 
   if (isIdle) {
+    if (snapshot.focusDurationMs) {
+      selectedMinutes = Math.round(snapshot.focusDurationMs / 60000);
+    }
     renderIdlePreview();
   } else {
     renderRunning(snapshot);

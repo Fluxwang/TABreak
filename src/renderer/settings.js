@@ -61,6 +61,17 @@ function highlightPreset(container, value) {
   });
 }
 
+const THUMB_SIZE = 18;
+
+function layoutPresets(rangeEl, container) {
+  const min = Number(rangeEl.min);
+  const max = Number(rangeEl.max);
+  container.querySelectorAll('.preset-btn').forEach((btn) => {
+    const percent = (Number(btn.dataset.value) - min) / (max - min);
+    btn.style.left = `calc((100% - ${THUMB_SIZE}px) * ${percent} + ${THUMB_SIZE / 2}px)`;
+  });
+}
+
 function highlightSeg(container, value) {
   container.querySelectorAll('.seg-opt').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.value === value);
@@ -76,10 +87,12 @@ async function init() {
 
   focusRangeEl.value = settings.focusMinutes;
   focusAmountEl.textContent = `${settings.focusMinutes} 分钟`;
+  layoutPresets(focusRangeEl, document.querySelector('[data-presets="focus"]'));
   highlightPreset(document.querySelector('[data-presets="focus"]'), settings.focusMinutes);
 
   breakRangeEl.value = settings.breakMinutes;
   breakAmountEl.textContent = `${settings.breakMinutes} 分钟`;
+  layoutPresets(breakRangeEl, document.querySelector('[data-presets="break"]'));
   highlightPreset(document.querySelector('[data-presets="break"]'), settings.breakMinutes);
 
   setSwitch(swAutoLaunchEl, autoLaunch);
