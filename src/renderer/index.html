@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>TABreak</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="card">
+    <h1>TABreak</h1>
+
+    <div class="status">
+      <div class="status-label" id="statusLabel">待机中</div>
+      <div class="countdown" id="countdown">--:--</div>
+    </div>
+
+    <div class="durations" id="durations">
+      <label>
+        专注时长(分钟)
+        <input type="number" id="focusMinutes" min="1" value="60" />
+      </label>
+      <label>
+        休息时长(分钟)
+        <input type="number" id="breakMinutes" min="1" value="15" />
+      </label>
+    </div>
+
+    <div class="button-row">
+      <button id="actionButton" class="action-button"></button>
+      <button id="secondaryButton" class="action-button secondary"></button>
+    </div>
+
+    <label class="autostart">
+      <input type="checkbox" id="autoLaunch" />
+      开机自启动
+    </label>
+  </div>
+
+  <script src="renderer.js"></script>
+</body>
+</html>
