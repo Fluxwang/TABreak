@@ -1,19 +1,38 @@
-const statusLabelEl = document.getElementById('statusLabel');
+const viewIdleEl = document.getElementById('viewIdle');
+const viewRunningEl = document.getElementById('viewRunning');
+
+const idlePreviewTimeEl = document.getElementById('idlePreviewTime');
+const presetsEl = document.getElementById('presets');
+const taskInputEl = document.getElementById('taskInput');
+const startButtonEl = document.getElementById('startButton');
+const ringDotsEl = document.getElementById('ringDots');
+
+const statusDotEl = document.getElementById('statusDot');
+const statusTextEl = document.getElementById('statusText');
+const taskBannerEl = document.getElementById('taskBanner');
 const countdownEl = document.getElementById('countdown');
-const focusMinutesEl = document.getElementById('focusMinutes');
-const breakMinutesEl = document.getElementById('breakMinutes');
-const durationsEl = document.getElementById('durations');
+const ringCaptionEl = document.getElementById('ringCaption');
+const ringProgressEl = document.getElementById('ringProgress');
 const actionButtonEl = document.getElementById('actionButton');
 const secondaryButtonEl = document.getElementById('secondaryButton');
+
+const statsEl = document.getElementById('stats');
+const themeToggleEl = document.getElementById('themeToggle');
+const themeIconSunEl = document.getElementById('themeIconSun');
+const themeIconMoonEl = document.getElementById('themeIconMoon');
 const autoLaunchEl = document.getElementById('autoLaunch');
 
-const STATE_LABELS = {
-  idle: '待机中',
-  focusing: '专注中',
-  paused: '已暂停',
-  focusEnded: '该休息一下了',
-  breaking: '休息中',
-  breakEnded: '休息结束了',
+const RING_RADIUS = 86;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+let selectedMinutes = 45;
+
+const STATUS_DOT_STATE = {
+  focusing: 'active',
+  paused: 'idle',
+  focusEnded: 'active',
+  breaking: 'active',
+  breakEnded: 'active',
 };
 
 function formatDuration(ms) {
@@ -23,29 +42,79 @@ function formatDuration(ms) {
   return `${m}:${s}`;
 }
 
-function setButton(el, { text, onclick, visible = true }) {
+function setButton(el, { text, onclick, visible = true } = {}) {
   el.textContent = text || '';
   el.onclick = onclick || null;
   el.disabled = !onclick;
   el.classList.toggle('hidden', !visible);
 }
 
-function render(snapshot) {
-  statusLabelEl.textContent = STATE_LABELS[snapshot.state] || '';
-  countdownEl.textContent = snapshot.state === 'idle' ? '--:--' : formatDuration(snapshot.remainingMs);
+function setRingDots() {
+  const dotCount = 44;
+  const gap = RING_CIRCUMFERENCE / dotCount;
+  ringDotsEl.setAttribute('stroke-dasharray', `0 ${gap}`);
+}
 
-  const isIdle = snapshot.state === 'idle';
-  durationsEl.style.display = isIdle ? 'flex' : 'none';
-  if (isIdle) {
-    focusMinutesEl.value = Math.round(snapshot.focusDurationMs / 60000);
-    breakMinutesEl.value = Math.round(snapshot.breakDurationMs / 60000);
+function setRingProgress(progress) {
+  const clamped = Math.min(1, Math.max(0, progress));
+  ringProgressEl.setAttribute('stroke-dasharray', String(RING_CIRCUMFERENCE));
+  ringProgressEl.setAttribute('stroke-dashoffset', String(RING_CIRCUMFERENCE * (1 - clamped)));
+}
+
+function renderIdlePreview() {
+  idlePreviewTimeEl.textContent = `${String(selectedMinutes).padStart(2, '0')}:00`;
+  [...presetsEl.querySelectorAll('.preset')].forEach((btn) => {
+    btn.classList.toggle('active', Number(btn.dataset.minutes) === selectedMinutes);
+  });
+}
+
+function renderRunning(snapshot) {
+  const { state, remainingMs, focusDurationMs, breakDurationMs, taskName } = snapshot;
+  const isBreak = state === 'breaking' || state === 'breakEnded';
+  const totalMs = isBreak ? breakDurationMs : focusDurationMs;
+  const elapsedMinutes = Math.max(0, Math.round((totalMs - remainingMs) / 60000));
+
+  statusDotEl.dataset.state = STATUS_DOT_STATE[state] || 'active';
+
+  switch (state) {
+    case 'focusing':
+      statusTextEl.innerHTML = `专注中 · 已坚持 <span class="accent">${elapsedMinutes}</span> 分钟`;
+      break;
+    case 'paused':
+      statusTextEl.innerHTML = `已暂停 · 已坚持 <span class="accent">${elapsedMinutes}</span> 分钟`;
+      break;
+    case 'focusEnded':
+      statusTextEl.textContent = '该休息一下了';
+      break;
+    case 'breaking':
+      statusTextEl.innerHTML = `休息中 · 已坚持 <span class="accent">${elapsedMinutes}</span> 分钟`;
+      break;
+    case 'breakEnded':
+      statusTextEl.textContent = '休息结束了';
+      break;
+    default:
+      statusTextEl.textContent = '';
   }
 
-  switch (snapshot.state) {
-    case 'idle':
-      setButton(actionButtonEl, { text: '开始专注', onclick: onStartFocus });
-      setButton(secondaryButtonEl, { visible: false });
-      break;
+  const showTask = Boolean(taskName) && !isBreak;
+  taskBannerEl.textContent = showTask ? taskName : '';
+  taskBannerEl.classList.toggle('hidden', !showTask);
+
+  countdownEl.textContent = (state === 'focusEnded' || state === 'breakEnded')
+    ? '00:00'
+    : formatDuration(remainingMs);
+  ringCaptionEl.textContent = state === 'focusEnded'
+    ? '专注完成'
+    : state === 'breakEnded'
+      ? '休息完成'
+      : '剩余';
+
+  const progress = (state === 'focusEnded' || state === 'breakEnded')
+    ? 1
+    : totalMs > 0 ? (totalMs - remainingMs) / totalMs : 0;
+  setRingProgress(progress);
+
+  switch (state) {
     case 'focusing':
       setButton(actionButtonEl, { text: '暂停', onclick: onPauseFocus });
       setButton(secondaryButtonEl, { text: '重新开始', onclick: onCancelFocus });
@@ -71,11 +140,27 @@ function render(snapshot) {
   }
 }
 
+function render(snapshot) {
+  const isIdle = snapshot.state === 'idle';
+  viewIdleEl.classList.toggle('hidden', !isIdle);
+  viewRunningEl.classList.toggle('hidden', isIdle);
+
+  if (isIdle) {
+    renderIdlePreview();
+  } else {
+    renderRunning(snapshot);
+  }
+}
+
+function onSelectPreset(minutes) {
+  selectedMinutes = minutes;
+  renderIdlePreview();
+}
+
 async function onStartFocus() {
-  const focusDurationMs = Math.max(1, Number(focusMinutesEl.value) || 60) * 60 * 1000;
-  const breakDurationMs = Math.max(1, Number(breakMinutesEl.value) || 15) * 60 * 1000;
-  await window.api.setDurations({ focusDurationMs, breakDurationMs });
-  await window.api.startFocus();
+  const focusDurationMs = selectedMinutes * 60 * 1000;
+  await window.api.setDurations({ focusDurationMs });
+  await window.api.startFocus(taskInputEl.value.trim());
 }
 
 async function onStartBreak() {
@@ -98,7 +183,37 @@ async function onCancelFocus() {
   await window.api.cancelFocus();
 }
 
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  themeIconSunEl.classList.toggle('hidden', theme === 'dark');
+  themeIconMoonEl.classList.toggle('hidden', theme !== 'dark');
+  localStorage.setItem('theme', theme);
+}
+
+function initTheme() {
+  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const saved = localStorage.getItem('theme');
+  applyTheme(saved || (prefersDark ? 'dark' : 'light'));
+  themeToggleEl.onclick = () => {
+    const current = document.documentElement.getAttribute('data-theme');
+    applyTheme(current === 'dark' ? 'light' : 'dark');
+  };
+}
+
+function initPresets() {
+  presetsEl.querySelectorAll('.preset').forEach((btn) => {
+    btn.onclick = () => onSelectPreset(Number(btn.dataset.minutes));
+  });
+  renderIdlePreview();
+}
+
+startButtonEl.onclick = onStartFocus;
+
 async function init() {
+  setRingDots();
+  initPresets();
+  initTheme();
+
   const snapshot = await window.api.getState();
   render(snapshot);
 

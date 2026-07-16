@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   getState: () => ipcRenderer.invoke('get-state'),
   setDurations: (payload) => ipcRenderer.invoke('set-durations', payload),
-  startFocus: () => ipcRenderer.invoke('start-focus'),
+  startFocus: (taskName) => ipcRenderer.invoke('start-focus', taskName),
   startBreak: () => ipcRenderer.invoke('start-break'),
   continueFocus: () => ipcRenderer.invoke('continue-focus'),
   pauseFocus: () => ipcRenderer.invoke('pause-focus'),

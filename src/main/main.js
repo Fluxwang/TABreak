@@ -42,8 +42,8 @@ function formatDuration(ms) {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 380,
-    height: 460,
+    width: 400,
+    height: 580,
     resizable: false,
     icon: ICON_PATH,
     webPreferences: {
@@ -151,8 +151,8 @@ ipcMain.handle('get-state', () => timer.getSnapshot());
 
 ipcMain.handle('set-durations', (_event, payload) => timer.setDurations(payload));
 
-ipcMain.handle('start-focus', () => {
-  const snapshot = timer.startFocus();
+ipcMain.handle('start-focus', (_event, taskName) => {
+  const snapshot = timer.startFocus(taskName);
   if (mainWindow) mainWindow.hide();
   return snapshot;
 });
