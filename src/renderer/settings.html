@@ -135,11 +135,30 @@
 
       <!-- 统计 -->
       <section class="tab-panel hidden" data-panel="stats">
-        <div class="stats-tab-cta">
-          <h2>统计</h2>
-          <p>你的专注记录在独立的统计页展示。</p>
-          <button type="button" class="open-stats-btn" id="openStatsBtn">打开统计页</button>
+        <h2>统计</h2>
+        <p class="tab-subtitle">你的专注记录。</p>
+
+        <div class="cards">
+          <div class="card">
+            <div class="card-kicker">今日专注</div>
+            <div class="card-value" id="cardCount">0 <span class="unit">次</span></div>
+          </div>
+          <div class="card">
+            <div class="card-kicker">今日总时长</div>
+            <div class="card-value" id="cardDuration">0<span class="unit">h</span> 0<span class="unit">m</span></div>
+          </div>
+          <div class="card">
+            <div class="card-kicker">连续打卡</div>
+            <div class="card-value" id="cardStreak">0 <span class="unit">天</span></div>
+          </div>
         </div>
+
+        <div class="chart-header">
+          <h3>近 7 天专注时长</h3>
+          <span class="chart-unit">单位：分钟</span>
+        </div>
+        <hr class="hr" />
+        <div class="bars" id="bars"></div>
       </section>
 
       <!-- 关于 -->

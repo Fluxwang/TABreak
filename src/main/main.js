@@ -185,7 +185,9 @@ app.whenReady().then(() => {
   timer.on('focus-ended', () => {
     const snapshot = timer.getSnapshot();
     recordSession({ durationMs: snapshot.focusDurationMs, taskName: snapshot.taskName });
-    if (statsWindow) statsWindow.webContents.send('stats-update', getStatsSummary());
+    const statsSummary = getStatsSummary();
+    if (statsWindow) statsWindow.webContents.send('stats-update', statsSummary);
+    if (settingsWindow) settingsWindow.webContents.send('stats-update', statsSummary);
 
     showNotification({
       title: '该休息一下了',
