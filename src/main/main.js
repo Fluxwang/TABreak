@@ -3,6 +3,7 @@ const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage } = require('electr
 const { TimerEngine } = require('./timer');
 const { showNotification } = require('./notifications');
 const { loadSettings, saveSettings } = require('./settings');
+const { recordSession, getStatsSummary } = require('./stats');
 
 const APP_USER_MODEL_ID = 'com.tabreak.app';
 const ICON_PATH = path.join(__dirname, '..', '..', 'assets', 'icon.png');
@@ -182,6 +183,10 @@ app.whenReady().then(() => {
 
   timer.on('change', broadcastState);
   timer.on('focus-ended', () => {
+    const snapshot = timer.getSnapshot();
+    recordSession({ durationMs: snapshot.focusDurationMs, taskName: snapshot.taskName });
+    if (statsWindow) statsWindow.webContents.send('stats-update', getStatsSummary());
+
     showNotification({
       title: '该休息一下了',
       body: pickBreakMessage() || '已经专注了一段时间,起来走走吧',
@@ -259,6 +264,8 @@ ipcMain.handle('set-settings', (_event, patch) => {
   }
   return settings;
 });
+
+ipcMain.handle('get-stats', () => getStatsSummary());
 
 ipcMain.handle('open-settings-window', () => createSettingsWindow());
 

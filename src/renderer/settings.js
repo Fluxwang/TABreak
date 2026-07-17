@@ -7,6 +7,7 @@ const themeIconMoonEl = document.getElementById('themeIconMoon');
 
 const focusRangeEl = document.getElementById('focusRange');
 const focusAmountEl = document.getElementById('focusAmount');
+const focusCustomEl = document.getElementById('focusCustom');
 const breakRangeEl = document.getElementById('breakRange');
 const breakAmountEl = document.getElementById('breakAmount');
 const swAutoLaunchEl = document.getElementById('swAutoLaunch');
@@ -86,6 +87,7 @@ async function init() {
   const autoLaunch = await window.api.getAutoLaunch();
 
   focusRangeEl.value = settings.focusMinutes;
+  focusCustomEl.value = settings.focusMinutes;
   focusAmountEl.textContent = `${settings.focusMinutes} 分钟`;
   layoutPresets(focusRangeEl, document.querySelector('[data-presets="focus"]'));
   highlightPreset(document.querySelector('[data-presets="focus"]'), settings.focusMinutes);
@@ -106,8 +108,17 @@ async function init() {
   const version = await window.api.getAppVersion();
   aboutVersionEl.textContent = `版本 ${version.app} · Electron ${version.electron}`;
 
+  function setFocusMinutes(value) {
+    focusRangeEl.value = value;
+    focusCustomEl.value = value;
+    focusAmountEl.textContent = `${value} 分钟`;
+    highlightPreset(document.querySelector('[data-presets="focus"]'), value);
+    window.api.setSettings({ focusMinutes: value });
+  }
+
   focusRangeEl.oninput = () => {
     const value = Number(focusRangeEl.value);
+    focusCustomEl.value = value;
     focusAmountEl.textContent = `${value} 分钟`;
     highlightPreset(document.querySelector('[data-presets="focus"]'), value);
   };
@@ -115,14 +126,12 @@ async function init() {
     window.api.setSettings({ focusMinutes: Number(focusRangeEl.value) });
   };
   document.querySelector('[data-presets="focus"]').querySelectorAll('.preset-btn').forEach((btn) => {
-    btn.onclick = () => {
-      const value = Number(btn.dataset.value);
-      focusRangeEl.value = value;
-      focusAmountEl.textContent = `${value} 分钟`;
-      highlightPreset(document.querySelector('[data-presets="focus"]'), value);
-      window.api.setSettings({ focusMinutes: value });
-    };
+    btn.onclick = () => setFocusMinutes(Number(btn.dataset.value));
   });
+  focusCustomEl.onchange = () => {
+    const value = Math.max(1, Math.round(Number(focusCustomEl.value)) || 1);
+    setFocusMinutes(value);
+  };
 
   breakRangeEl.oninput = () => {
     const value = Number(breakRangeEl.value);

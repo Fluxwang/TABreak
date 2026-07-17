@@ -2,6 +2,9 @@ const themeToggleEl = document.getElementById('themeToggle');
 const themeIconSunEl = document.getElementById('themeIconSun');
 const themeIconMoonEl = document.getElementById('themeIconMoon');
 const barsEl = document.getElementById('bars');
+const cardCountEl = document.getElementById('cardCount');
+const cardDurationEl = document.getElementById('cardDuration');
+const cardStreakEl = document.getElementById('cardStreak');
 
 function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
@@ -20,20 +23,10 @@ function initTheme() {
   };
 }
 
-const WEEK_DATA = [
-  { day: '一', minutes: 95 },
-  { day: '二', minutes: 128 },
-  { day: '三', minutes: 74, today: true },
-  { day: '四', minutes: 142 },
-  { day: '五', minutes: 110 },
-  { day: '六', minutes: 48 },
-  { day: '日', minutes: 156 },
-];
-const CHART_MAX = 160;
-
-function renderBars() {
+function renderBars(week) {
+  const chartMax = Math.max(60, ...week.map((d) => d.minutes));
   barsEl.innerHTML = '';
-  WEEK_DATA.forEach(({ day, minutes, today }) => {
+  week.forEach(({ day, minutes, today }) => {
     const col = document.createElement('div');
     col.className = 'barcol';
 
@@ -43,7 +36,7 @@ function renderBars() {
 
     const bar = document.createElement('div');
     bar.className = today ? 'bar today' : 'bar';
-    bar.style.height = `${28 + (minutes / CHART_MAX) * 128}px`;
+    bar.style.height = `${28 + (minutes / chartMax) * 128}px`;
 
     const label = document.createElement('div');
     label.className = today ? 'barday today' : 'barday';
@@ -54,5 +47,20 @@ function renderBars() {
   });
 }
 
-initTheme();
-renderBars();
+function renderStats(summary) {
+  cardCountEl.innerHTML = `${summary.todayCount} <span class="unit">次</span>`;
+  const hours = Math.floor(summary.todayMinutes / 60);
+  const minutes = summary.todayMinutes % 60;
+  cardDurationEl.innerHTML = `${hours}<span class="unit">h</span> ${minutes}<span class="unit">m</span>`;
+  cardStreakEl.innerHTML = `${summary.streakDays} <span class="unit">天</span>`;
+  renderBars(summary.week);
+}
+
+async function init() {
+  initTheme();
+  const summary = await window.api.getStats();
+  renderStats(summary);
+  window.api.onStatsUpdate(renderStats);
+}
+
+init();
