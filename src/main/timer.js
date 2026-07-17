@@ -10,6 +10,7 @@ class TimerEngine extends EventEmitter {
     this.focusDurationMs = DEFAULT_FOCUS_MS;
     this.breakDurationMs = DEFAULT_BREAK_MS;
     this.remainingMs = 0;
+    this.deadlineAt = null;
     this.intervalId = null;
     this.taskName = '';
     this.startedAt = null;
@@ -28,8 +29,8 @@ class TimerEngine extends EventEmitter {
 
   setDurations({ focusDurationMs, breakDurationMs }) {
     if (this.state !== 'idle') return this.getSnapshot();
-    if (focusDurationMs) this.focusDurationMs = focusDurationMs;
-    if (breakDurationMs) this.breakDurationMs = breakDurationMs;
+    if (this._isValidDuration(focusDurationMs)) this.focusDurationMs = focusDurationMs;
+    if (this._isValidDuration(breakDurationMs)) this.breakDurationMs = breakDurationMs;
     this._emitChange();
     return this.getSnapshot();
   }
@@ -61,7 +62,9 @@ class TimerEngine extends EventEmitter {
 
   pauseFocus() {
     if (this.state !== 'focusing') return this.getSnapshot();
+    this._refreshRemaining();
     this._clearInterval();
+    this.deadlineAt = null;
     this.state = 'paused';
     this._emitChange();
     return this.getSnapshot();
@@ -78,6 +81,7 @@ class TimerEngine extends EventEmitter {
     this._clearInterval();
     this.state = 'idle';
     this.remainingMs = 0;
+    this.deadlineAt = null;
     this.taskName = '';
     this.startedAt = null;
     this._emitChange();
@@ -88,6 +92,7 @@ class TimerEngine extends EventEmitter {
     this._clearInterval();
     this.state = state;
     this.remainingMs = remainingMs;
+    this.deadlineAt = Date.now() + remainingMs;
     this._emitChange();
     if (state === 'focusing' || state === 'breaking') {
       this.intervalId = setInterval(() => this._tick(), 1000);
@@ -95,9 +100,10 @@ class TimerEngine extends EventEmitter {
   }
 
   _tick() {
-    this.remainingMs -= 1000;
+    this._refreshRemaining();
     if (this.remainingMs <= 0) {
       this.remainingMs = 0;
+      this.deadlineAt = null;
       this._clearInterval();
       if (this.state === 'focusing') {
         this.state = 'focusEnded';
@@ -118,6 +124,16 @@ class TimerEngine extends EventEmitter {
       clearInterval(this.intervalId);
       this.intervalId = null;
     }
+  }
+
+  _refreshRemaining() {
+    if (this.deadlineAt !== null) {
+      this.remainingMs = Math.max(0, this.deadlineAt - Date.now());
+    }
+  }
+
+  _isValidDuration(durationMs) {
+    return Number.isFinite(durationMs) && durationMs > 0 && durationMs <= 12 * 60 * 60 * 1000;
   }
 
   _emitChange() {

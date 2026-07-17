@@ -18,9 +18,6 @@ const secondaryButtonEl = document.getElementById('secondaryButton');
 
 const statsEl = document.getElementById('stats');
 const settingsButtonEl = document.getElementById('settingsButton');
-const themeToggleEl = document.getElementById('themeToggle');
-const themeIconSunEl = document.getElementById('themeIconSun');
-const themeIconMoonEl = document.getElementById('themeIconMoon');
 const autoLaunchEl = document.getElementById('autoLaunch');
 
 const RING_RADIUS = 86;
@@ -125,11 +122,15 @@ function renderRunning(snapshot) {
       setButton(secondaryButtonEl, { text: '重新开始', onclick: onCancelFocus });
       break;
     case 'focusEnded':
-      setButton(actionButtonEl, { text: '休息一下', onclick: onStartBreak });
+      setButton(actionButtonEl, snapshot.breakMode === 'force'
+        ? { visible: false }
+        : { text: '休息一下', onclick: onStartBreak });
       setButton(secondaryButtonEl, { visible: false });
       break;
     case 'breaking':
-      setButton(actionButtonEl, { text: '提前结束休息', onclick: onContinueFocus });
+      setButton(actionButtonEl, snapshot.breakMode === 'force'
+        ? { visible: false }
+        : { text: '提前结束休息', onclick: onContinueFocus });
       setButton(secondaryButtonEl, { visible: false });
       break;
     case 'breakEnded':
@@ -187,21 +188,10 @@ async function onCancelFocus() {
   await window.api.cancelFocus();
 }
 
-function applyTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme);
-  themeIconSunEl.classList.toggle('hidden', theme === 'dark');
-  themeIconMoonEl.classList.toggle('hidden', theme !== 'dark');
-  localStorage.setItem('theme', theme);
-}
-
-function initTheme() {
-  const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const saved = localStorage.getItem('theme');
-  applyTheme(saved || (prefersDark ? 'dark' : 'light'));
-  themeToggleEl.onclick = () => {
-    const current = document.documentElement.getAttribute('data-theme');
-    applyTheme(current === 'dark' ? 'light' : 'dark');
-  };
+function renderFooterStats(summary) {
+  const hours = Math.floor(summary.todayMinutes / 60);
+  const minutes = summary.todayMinutes % 60;
+  statsEl.textContent = `今日已专注 ${hours}h ${minutes}m · 连续 ${summary.streakDays} 天`;
 }
 
 function initPresets() {
@@ -217,16 +207,18 @@ settingsButtonEl.onclick = () => window.api.openSettingsWindow();
 async function init() {
   setRingDots();
   initPresets();
-  initTheme();
+  window.uiShared.initTheme();
 
-  const snapshot = await window.api.getState();
+  const [snapshot, summary] = await Promise.all([window.api.getState(), window.api.getStats()]);
   render(snapshot);
+  renderFooterStats(summary);
 
   const autoLaunch = await window.api.getAutoLaunch();
   autoLaunchEl.checked = autoLaunch;
   autoLaunchEl.onchange = () => window.api.setAutoLaunch(autoLaunchEl.checked);
 
   window.api.onStateUpdate(render);
+  window.api.onStatsUpdate(renderFooterStats);
 }
 
 init();

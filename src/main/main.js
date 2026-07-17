@@ -2,8 +2,9 @@ const path = require('path');
 const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage } = require('electron');
 const { TimerEngine } = require('./timer');
 const { showNotification } = require('./notifications');
-const { loadSettings, saveSettings } = require('./settings');
+const { loadSettings, normalizeSettings, saveSettings } = require('./settings');
 const { recordSession, getStatsSummary } = require('./stats');
+const { InterruptionPolicy } = require('./interruptionPolicy');
 const googleAuth = require('./googleAuth');
 const googleCalendarSync = require('./googleCalendarSync');
 
@@ -22,9 +23,13 @@ let settingsWindow = null;
 let statsWindow = null;
 let tray = null;
 let isQuitting = false;
+let isForcedBreakActive = false;
 let settings = null;
 
 const timer = new TimerEngine();
+const interruptionPolicy = new InterruptionPolicy({
+  isMeetingActive: (currentSettings) => googleCalendarSync.isMeetingActive(currentSettings),
+});
 
 function formatState(state) {
   switch (state) {
@@ -45,31 +50,45 @@ function formatDuration(ms) {
   return `${m}:${s}`;
 }
 
-function createWindow() {
-  mainWindow = new BrowserWindow({
-    width: 400,
-    height: 580,
-    resizable: false,
+function createAppWindow(options, page) {
+  const window = new BrowserWindow({
     icon: ICON_PATH,
+    ...options,
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      sandbox: true,
     },
   });
-  mainWindow.setMenuBarVisibility(false);
-  mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  window.setMenuBarVisibility(false);
+  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  window.webContents.on('will-navigate', (event) => event.preventDefault());
+  window.loadFile(path.join(__dirname, '..', 'renderer', page));
+  return window;
+}
+
+function createWindow() {
+  mainWindow = createAppWindow({
+    width: 400,
+    height: 580,
+    resizable: false,
+  }, 'index.html');
 
   mainWindow.on('close', (event) => {
-    if (!isQuitting && settings.minimizeToTray) {
+    if (!isQuitting && (isForcedBreakActive || settings.minimizeToTray)) {
       event.preventDefault();
-      mainWindow.hide();
+      if (isForcedBreakActive) mainWindow.show();
+      else mainWindow.hide();
     }
+  });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
   });
 }
 
 function showMainWindow() {
-  if (!mainWindow) return;
+  if (!mainWindow || mainWindow.isDestroyed()) createWindow();
   mainWindow.show();
   mainWindow.focus();
 }
@@ -80,20 +99,12 @@ function createSettingsWindow() {
     settingsWindow.focus();
     return;
   }
-  settingsWindow = new BrowserWindow({
+  settingsWindow = createAppWindow({
     width: 760,
     height: 560,
     minWidth: 640,
     minHeight: 460,
-    icon: ICON_PATH,
-    webPreferences: {
-      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
-  settingsWindow.setMenuBarVisibility(false);
-  settingsWindow.loadFile(path.join(__dirname, '..', 'renderer', 'settings.html'));
+  }, 'settings.html');
   settingsWindow.on('closed', () => {
     settingsWindow = null;
   });
@@ -105,20 +116,12 @@ function createStatsWindow() {
     statsWindow.focus();
     return;
   }
-  statsWindow = new BrowserWindow({
+  statsWindow = createAppWindow({
     width: 760,
     height: 520,
     minWidth: 620,
     minHeight: 420,
-    icon: ICON_PATH,
-    webPreferences: {
-      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-    },
-  });
-  statsWindow.setMenuBarVisibility(false);
-  statsWindow.loadFile(path.join(__dirname, '..', 'renderer', 'stats.html'));
+  }, 'stats.html');
   statsWindow.on('closed', () => {
     statsWindow = null;
   });
@@ -158,9 +161,57 @@ function updateTrayMenu() {
 }
 
 function broadcastState() {
-  const snapshot = timer.getSnapshot();
+  const snapshot = getRuntimeSnapshot();
   if (mainWindow) mainWindow.webContents.send('state-update', snapshot);
   updateTrayMenu();
+}
+
+function getRuntimeSnapshot() {
+  return { ...timer.getSnapshot(), breakMode: settings?.breakMode || 'soft' };
+}
+
+function broadcastStats() {
+  const summary = getStatsSummary();
+  [mainWindow, settingsWindow, statsWindow].forEach((window) => {
+    if (window && !window.isDestroyed()) window.webContents.send('stats-update', summary);
+  });
+}
+
+function enterForcedBreak() {
+  if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+  isForcedBreakActive = true;
+  mainWindow.setResizable(true);
+  mainWindow.setAlwaysOnTop(true, 'screen-saver');
+  mainWindow.setKiosk(true);
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function exitForcedBreak() {
+  if (!isForcedBreakActive) return;
+  isForcedBreakActive = false;
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.setKiosk(false);
+  mainWindow.setAlwaysOnTop(false);
+  mainWindow.setSize(400, 580);
+  mainWindow.center();
+  mainWindow.setResizable(false);
+}
+
+function presentBreakReminder() {
+  if (timer.getSnapshot().state !== 'focusEnded') return;
+  showNotification({
+    title: '该休息一下了',
+    body: pickBreakMessage() || '已经专注了一段时间，起来走走吧',
+    silent: !settings.soundEnabled,
+    onClick: showMainWindow,
+  });
+  if (settings.breakMode === 'force') {
+    timer.startBreak();
+    enterForcedBreak();
+  } else {
+    showMainWindow();
+  }
 }
 
 function applyAutoLaunch(enabled) {
@@ -192,19 +243,11 @@ app.whenReady().then(() => {
     const snapshot = timer.getSnapshot();
     recordSession({ durationMs: snapshot.focusDurationMs, taskName: snapshot.taskName, startedAt: snapshot.startedAt });
     googleCalendarSync.syncPendingSessions(settings);
-    const statsSummary = getStatsSummary();
-    if (statsWindow) statsWindow.webContents.send('stats-update', statsSummary);
-    if (settingsWindow) settingsWindow.webContents.send('stats-update', statsSummary);
-
-    showNotification({
-      title: '该休息一下了',
-      body: pickBreakMessage() || '已经专注了一段时间,起来走走吧',
-      silent: !settings.soundEnabled,
-      onClick: showMainWindow,
-    });
-    showMainWindow();
+    broadcastStats();
+    interruptionPolicy.waitUntilReady(() => settings, presentBreakReminder);
   });
   timer.on('break-ended', () => {
+    exitForcedBreak();
     showNotification({
       title: '休息结束',
       body: '准备好了吗?要继续专注了吗?',
@@ -221,13 +264,14 @@ app.whenReady().then(() => {
 
 app.on('before-quit', () => {
   isQuitting = true;
+  interruptionPolicy.cancel();
 });
 
 app.on('window-all-closed', () => {
   // keep running in tray; do not quit
 });
 
-ipcMain.handle('get-state', () => timer.getSnapshot());
+ipcMain.handle('get-state', () => getRuntimeSnapshot());
 
 ipcMain.handle('set-durations', (_event, payload) => timer.setDurations(payload));
 
@@ -237,9 +281,12 @@ ipcMain.handle('start-focus', (_event, taskName) => {
   return snapshot;
 });
 
-ipcMain.handle('start-break', () => timer.startBreak());
+ipcMain.handle('start-break', () => (
+  settings.breakMode === 'force' ? getRuntimeSnapshot() : timer.startBreak()
+));
 
 ipcMain.handle('continue-focus', () => {
+  if (isForcedBreakActive) return getRuntimeSnapshot();
   const snapshot = timer.continueFocus();
   if (mainWindow) mainWindow.hide();
   return snapshot;
@@ -263,18 +310,22 @@ ipcMain.handle('set-autolaunch', (_event, enabled) => {
 ipcMain.handle('get-settings', () => settings);
 
 ipcMain.handle('set-settings', (_event, patch) => {
-  settings = {
+  const safePatch = patch && typeof patch === 'object' ? patch : {};
+  settings = normalizeSettings({
     ...settings,
-    ...patch,
-    ...(patch.googleCalendar ? { googleCalendar: { ...settings.googleCalendar, ...patch.googleCalendar } } : {}),
-  };
+    ...safePatch,
+    ...(safePatch.googleCalendar
+      ? { googleCalendar: { ...settings.googleCalendar, ...safePatch.googleCalendar } }
+      : {}),
+  });
   saveSettings(settings);
-  if (patch.focusMinutes || patch.breakMinutes) {
+  if (Object.hasOwn(safePatch, 'focusMinutes') || Object.hasOwn(safePatch, 'breakMinutes')) {
     timer.setDurations({
       focusDurationMs: settings.focusMinutes * 60 * 1000,
       breakDurationMs: settings.breakMinutes * 60 * 1000,
     });
   }
+  broadcastState();
   return settings;
 });
 

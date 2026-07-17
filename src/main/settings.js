@@ -1,8 +1,8 @@
-const fs = require('fs');
 const path = require('path');
-const { app } = require('electron');
+const { readJson, writeJsonAtomic } = require('./jsonStore');
 
 function getSettingsPath() {
+  const { app } = require('electron');
   return path.join(app.getPath('userData'), 'settings.json');
 }
 
@@ -29,17 +29,48 @@ const DEFAULTS = {
   },
 };
 
+function numberInRange(value, fallback, min, max) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.round(parsed))) : fallback;
+}
+
+function normalizeSettings(value = {}) {
+  const googleCalendar = value.googleCalendar || {};
+  return {
+    autoLaunch: typeof value.autoLaunch === 'boolean' ? value.autoLaunch : DEFAULTS.autoLaunch,
+    minimizeToTray: typeof value.minimizeToTray === 'boolean' ? value.minimizeToTray : DEFAULTS.minimizeToTray,
+    focusMinutes: numberInRange(value.focusMinutes, DEFAULTS.focusMinutes, 1, 600),
+    breakMinutes: numberInRange(value.breakMinutes, DEFAULTS.breakMinutes, 1, 120),
+    breakMode: ['force', 'soft'].includes(value.breakMode) ? value.breakMode : DEFAULTS.breakMode,
+    soundEnabled: typeof value.soundEnabled === 'boolean' ? value.soundEnabled : DEFAULTS.soundEnabled,
+    breakMessages: Array.isArray(value.breakMessages)
+      ? value.breakMessages.filter((message) => typeof message === 'string').map((message) => message.trim()).filter(Boolean).slice(0, 50)
+      : [...DEFAULTS.breakMessages],
+    autoSilenceFullscreen: typeof value.autoSilenceFullscreen === 'boolean'
+      ? value.autoSilenceFullscreen
+      : DEFAULTS.autoSilenceFullscreen,
+    quietDuringMeetings: typeof value.quietDuringMeetings === 'boolean'
+      ? value.quietDuringMeetings
+      : DEFAULTS.quietDuringMeetings,
+    googleCalendar: {
+      clientId: typeof googleCalendar.clientId === 'string' ? googleCalendar.clientId.trim() : '',
+      clientSecret: typeof googleCalendar.clientSecret === 'string' ? googleCalendar.clientSecret.trim() : '',
+      calendarTarget: ['primary', 'dedicated'].includes(googleCalendar.calendarTarget)
+        ? googleCalendar.calendarTarget
+        : DEFAULTS.googleCalendar.calendarTarget,
+      dedicatedCalendarId: typeof googleCalendar.dedicatedCalendarId === 'string'
+        ? googleCalendar.dedicatedCalendarId
+        : null,
+    },
+  };
+}
+
 function loadSettings() {
-  try {
-    const raw = fs.readFileSync(getSettingsPath(), 'utf-8');
-    return { ...DEFAULTS, ...JSON.parse(raw) };
-  } catch {
-    return { ...DEFAULTS };
-  }
+  return normalizeSettings(readJson(getSettingsPath(), {}));
 }
 
 function saveSettings(settings) {
-  fs.writeFileSync(getSettingsPath(), JSON.stringify(settings, null, 2), 'utf-8');
+  writeJsonAtomic(getSettingsPath(), normalizeSettings(settings));
 }
 
-module.exports = { loadSettings, saveSettings };
+module.exports = { DEFAULTS, loadSettings, normalizeSettings, saveSettings };

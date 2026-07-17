@@ -1,4 +1,5 @@
-const { google } = require('googleapis');
+const { calendar: createCalendar } = require('@googleapis/calendar');
+const { buildEventPayload } = require('./calendarEvent');
 const { saveSettings } = require('./settings');
 const googleAuth = require('./googleAuth');
 const stats = require('./stats');
@@ -6,6 +7,7 @@ const stats = require('./stats');
 const DEDICATED_CALENDAR_NAME = 'TABreak';
 
 let syncing = false;
+let queuedSettings = null;
 
 function isAuthError(err) {
   const status = err?.code || err?.response?.status;
@@ -33,58 +35,91 @@ async function resolveCalendarId(calendar, settings) {
   return gc.dedicatedCalendarId;
 }
 
-function buildEventPayload(session) {
-  return {
-    summary: session.taskName || 'TABreak 专注',
-    start: { dateTime: new Date(session.startedAt).toISOString() },
-    end: { dateTime: new Date(session.completedAt).toISOString() },
-  };
-}
-
-async function syncPendingSessions(settings) {
-  if (syncing) return;
+async function runSync(settings) {
   if (!googleAuth.isConnected()) return;
 
-  syncing = true;
+  const { clientId, clientSecret } = settings.googleCalendar;
+  const oAuth2Client = googleAuth.getAuthorizedClient(clientId, clientSecret);
+  if (!oAuth2Client) return;
+
+  const calendar = createCalendar({ version: 'v3', auth: oAuth2Client });
+
+  let calendarId;
   try {
-    const { clientId, clientSecret } = settings.googleCalendar;
-    const oAuth2Client = googleAuth.getAuthorizedClient(clientId, clientSecret);
-    if (!oAuth2Client) return;
+    calendarId = await resolveCalendarId(calendar, settings);
+  } catch (err) {
+    if (isAuthError(err)) {
+      disconnectDueToAuthFailure(settings);
+    } else {
+      console.error('[googleCalendarSync] 确定目标日历失败:', err.message);
+    }
+    return;
+  }
 
-    const calendar = google.calendar({ version: 'v3', auth: oAuth2Client });
-
-    let calendarId;
+  const pendingSessions = stats.getUnsyncedSessions();
+  for (const session of pendingSessions) {
     try {
-      calendarId = await resolveCalendarId(calendar, settings);
+      await calendar.events.insert({
+        calendarId,
+        requestBody: buildEventPayload(session),
+      });
+      stats.updateSessionSyncStatus(session.startedAt, 'synced');
     } catch (err) {
       if (isAuthError(err)) {
         disconnectDueToAuthFailure(settings);
-      } else {
-        console.error('[googleCalendarSync] 确定目标日历失败:', err.message);
+        return;
       }
-      return;
+      console.error('[googleCalendarSync] 同步记录失败:', err.message);
+      stats.updateSessionSyncStatus(session.startedAt, 'failed');
     }
+  }
+}
 
-    const pendingSessions = stats.getUnsyncedSessions();
-    for (const session of pendingSessions) {
-      try {
-        await calendar.events.insert({
-          calendarId,
-          requestBody: buildEventPayload(session),
-        });
-        stats.updateSessionSyncStatus(session.startedAt, 'synced');
-      } catch (err) {
-        if (isAuthError(err)) {
-          disconnectDueToAuthFailure(settings);
-          return;
-        }
-        console.error('[googleCalendarSync] 同步记录失败:', err.message);
-        stats.updateSessionSyncStatus(session.startedAt, 'failed');
-      }
-    }
+async function syncPendingSessions(settings) {
+  if (syncing) {
+    queuedSettings = settings;
+    return;
+  }
+
+  syncing = true;
+  let currentSettings = settings;
+  try {
+    do {
+      queuedSettings = null;
+      await runSync(currentSettings);
+      currentSettings = queuedSettings;
+    } while (currentSettings);
   } finally {
     syncing = false;
   }
 }
 
-module.exports = { syncPendingSessions };
+async function isMeetingActive(settings) {
+  if (!googleAuth.isConnected()) return false;
+  try {
+    const { clientId, clientSecret } = settings.googleCalendar;
+    const auth = googleAuth.getAuthorizedClient(clientId, clientSecret);
+    if (!auth) return false;
+    const calendar = createCalendar({ version: 'v3', auth });
+    const now = new Date();
+    const response = await calendar.events.list({
+      calendarId: 'primary',
+      timeMin: now.toISOString(),
+      timeMax: new Date(now.getTime() + 60_000).toISOString(),
+      singleEvents: true,
+      maxResults: 20,
+    });
+    return (response.data.items || []).some((event) => (
+      event.status !== 'cancelled'
+      && event.transparency !== 'transparent'
+      && Boolean(event.start?.dateTime)
+      && !event.attendees?.some((attendee) => attendee.self && attendee.responseStatus === 'declined')
+    ));
+  } catch (err) {
+    if (isAuthError(err)) disconnectDueToAuthFailure(settings);
+    else console.error('[googleCalendarSync] 检查会议状态失败:', err.message);
+    return false;
+  }
+}
+
+module.exports = { isMeetingActive, syncPendingSessions };

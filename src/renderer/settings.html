@@ -2,6 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'" />
   <title>TABreak — 设置</title>
   <link rel="stylesheet" href="shared.css" />
   <link rel="stylesheet" href="settings.css" />
@@ -128,7 +129,7 @@
           <button type="button" class="switch" id="swFullscreenSilence"><span class="knob"></span></button>
         </div>
         <div class="prow">
-          <div><div class="plabel">会议时段勿扰</div><div class="psub">读取系统日历，会议中不打断</div></div>
+          <div><div class="plabel">会议时段勿扰</div><div class="psub">检查已连接的 Google 主日历，会议中不打断</div></div>
           <button type="button" class="switch" id="swMeetingQuiet"><span class="knob"></span></button>
         </div>
 
@@ -216,6 +217,7 @@
     </main>
   </div>
 
+  <script src="uiShared.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>

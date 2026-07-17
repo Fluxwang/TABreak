@@ -1,22 +1,18 @@
-const fs = require('fs');
 const path = require('path');
-const { app } = require('electron');
+const { readJson, writeJsonAtomic } = require('./jsonStore');
 
 function getStatsPath() {
+  const { app } = require('electron');
   return path.join(app.getPath('userData'), 'stats.json');
 }
 
 function loadSessions() {
-  try {
-    const raw = fs.readFileSync(getStatsPath(), 'utf-8');
-    return JSON.parse(raw);
-  } catch {
-    return [];
-  }
+  const sessions = readJson(getStatsPath(), []);
+  return Array.isArray(sessions) ? sessions : [];
 }
 
 function saveSessions(sessions) {
-  fs.writeFileSync(getStatsPath(), JSON.stringify(sessions, null, 2), 'utf-8');
+  writeJsonAtomic(getStatsPath(), sessions);
 }
 
 function recordSession({ durationMs, taskName, startedAt }) {
@@ -56,18 +52,21 @@ function toDateKey(date) {
 
 const WEEKDAY_LABELS = ['日', '一', '二', '三', '四', '五', '六'];
 
-function getStatsSummary() {
-  const sessions = loadSessions();
-  const now = new Date();
+function summarizeSessions(sessions, now = new Date()) {
+  const validSessions = sessions.filter((session) => (
+    Number.isFinite(session.durationMs)
+    && session.durationMs > 0
+    && Number.isFinite(new Date(session.completedAt).getTime())
+  ));
   const todayKey = toDateKey(now);
 
   const minutesByDay = new Map();
-  sessions.forEach((session) => {
+  validSessions.forEach((session) => {
     const key = toDateKey(new Date(session.completedAt));
     minutesByDay.set(key, (minutesByDay.get(key) || 0) + session.durationMs / 60000);
   });
 
-  const todayCount = sessions.filter((session) => toDateKey(new Date(session.completedAt)) === todayKey).length;
+  const todayCount = validSessions.filter((session) => toDateKey(new Date(session.completedAt)) === todayKey).length;
   const todayMinutes = Math.round(minutesByDay.get(todayKey) || 0);
 
   const week = [];
@@ -95,4 +94,15 @@ function getStatsSummary() {
   return { todayCount, todayMinutes, streakDays, week };
 }
 
-module.exports = { recordSession, getStatsSummary, updateSessionSyncStatus, getUnsyncedSessions };
+function getStatsSummary() {
+  return summarizeSessions(loadSessions());
+}
+
+module.exports = {
+  getStatsSummary,
+  getUnsyncedSessions,
+  loadSessions,
+  recordSession,
+  summarizeSessions,
+  updateSessionSyncStatus,
+};

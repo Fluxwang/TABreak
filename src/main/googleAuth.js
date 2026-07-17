@@ -1,8 +1,9 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const { app, shell, safeStorage } = require('electron');
-const { google } = require('googleapis');
+const { OAuth2Client } = require('google-auth-library');
 
 const REDIRECT_PORT = 5000;
 const REDIRECT_URI = `http://127.0.0.1:${REDIRECT_PORT}/callback`;
@@ -14,7 +15,7 @@ function getTokenPath() {
 }
 
 function createOAuthClient(clientId, clientSecret) {
-  return new google.auth.OAuth2(clientId, clientSecret, REDIRECT_URI);
+  return new OAuth2Client(clientId, clientSecret, REDIRECT_URI);
 }
 
 function saveToken(tokens) {
@@ -54,33 +55,36 @@ function getAuthorizedClient(clientId, clientSecret) {
   return oAuth2Client;
 }
 
-function respondCallback(res, ok) {
-  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+function respondCallback(res, result) {
+  res.writeHead(result.success ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
   res.end(
-    ok
+    result.success
       ? '<html><body><p>授权成功，可以关闭这个页面了。</p></body></html>'
-      : '<html><body><p>授权未完成，请返回 TABreak 重试。</p></body></html>'
+      : `<html><body><p>授权未完成，请返回 TABreak 重试。</p></body></html>`
   );
 }
 
-function connect({ clientId, clientSecret }) {
+async function connect({ clientId, clientSecret }) {
+  if (!clientId || !clientSecret) {
+    return { success: false, error: '请先填写 Client ID 和 Client Secret' };
+  }
+  if (!safeStorage.isEncryptionAvailable()) {
+    return { success: false, error: '当前系统不支持安全存储，无法连接' };
+  }
+
+  const oAuth2Client = createOAuthClient(clientId, clientSecret);
+  const state = crypto.randomBytes(32).toString('base64url');
+  const { codeVerifier, codeChallenge } = await oAuth2Client.generateCodeVerifierAsync();
+  const authUrl = oAuth2Client.generateAuthUrl({
+    access_type: 'offline',
+    prompt: 'consent',
+    scope: [SCOPE],
+    state,
+    code_challenge: codeChallenge,
+    code_challenge_method: 'S256',
+  });
+
   return new Promise((resolve) => {
-    if (!clientId || !clientSecret) {
-      resolve({ success: false, error: '请先填写 Client ID 和 Client Secret' });
-      return;
-    }
-    if (!safeStorage.isEncryptionAvailable()) {
-      resolve({ success: false, error: '当前系统不支持安全存储，无法连接' });
-      return;
-    }
-
-    const oAuth2Client = createOAuthClient(clientId, clientSecret);
-    const authUrl = oAuth2Client.generateAuthUrl({
-      access_type: 'offline',
-      prompt: 'consent',
-      scope: [SCOPE],
-    });
-
     let settled = false;
     let timeoutId;
 
@@ -94,28 +98,36 @@ function connect({ clientId, clientSecret }) {
       const url = new URL(req.url, `http://127.0.0.1:${REDIRECT_PORT}`);
       const code = url.searchParams.get('code');
       const error = url.searchParams.get('error');
-
-      respondCallback(res, !error);
+      const returnedState = url.searchParams.get('state');
 
       if (error) {
-        settle({ success: false, error: `Google 授权被拒绝(${error})` });
+        settle({ success: false, error: `Google 授权被拒绝(${error})` }, res);
+        return;
+      }
+      if (returnedState !== state) {
+        settle({ success: false, error: '授权回调校验失败，请重试' }, res);
+        return;
+      }
+      if (!code) {
+        settle({ success: false, error: '授权回调缺少 code' }, res);
         return;
       }
       oAuth2Client
-        .getToken(code)
+        .getToken({ code, codeVerifier, redirect_uri: REDIRECT_URI })
         .then(({ tokens }) => {
           saveToken(tokens);
-          settle({ success: true });
+          settle({ success: true }, res);
         })
         .catch((err) => {
-          settle({ success: false, error: `换取 token 失败:${err.message}` });
+          settle({ success: false, error: `换取 token 失败:${err.message}` }, res);
         });
     });
 
-    function settle(result) {
+    function settle(result, response) {
       if (settled) return;
       settled = true;
       clearTimeout(timeoutId);
+      if (response && !response.writableEnded) respondCallback(response, result);
       server.close();
       resolve(result);
     }
@@ -125,7 +137,9 @@ function connect({ clientId, clientSecret }) {
     });
 
     server.listen(REDIRECT_PORT, '127.0.0.1', () => {
-      shell.openExternal(authUrl);
+      shell.openExternal(authUrl).catch((err) => {
+        settle({ success: false, error: `无法打开系统浏览器:${err.message}` });
+      });
     });
 
     timeoutId = setTimeout(() => {
