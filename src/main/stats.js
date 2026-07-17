@@ -19,14 +19,32 @@ function saveSessions(sessions) {
   fs.writeFileSync(getStatsPath(), JSON.stringify(sessions, null, 2), 'utf-8');
 }
 
-function recordSession({ durationMs, taskName }) {
+function recordSession({ durationMs, taskName, startedAt }) {
   const sessions = loadSessions();
-  sessions.push({
+  const session = {
     completedAt: new Date().toISOString(),
     durationMs,
     taskName: taskName || '',
-  });
+  };
+  if (startedAt) {
+    session.startedAt = startedAt;
+    session.syncStatus = 'pending';
+  }
+  sessions.push(session);
   saveSessions(sessions);
+  return session;
+}
+
+function updateSessionSyncStatus(startedAt, status) {
+  const sessions = loadSessions();
+  const session = sessions.find((s) => s.startedAt === startedAt);
+  if (!session) return;
+  session.syncStatus = status;
+  saveSessions(sessions);
+}
+
+function getUnsyncedSessions() {
+  return loadSessions().filter((s) => s.startedAt && s.syncStatus !== 'synced');
 }
 
 function toDateKey(date) {
@@ -77,4 +95,4 @@ function getStatsSummary() {
   return { todayCount, todayMinutes, streakDays, week };
 }
 
-module.exports = { recordSession, getStatsSummary };
+module.exports = { recordSession, getStatsSummary, updateSessionSyncStatus, getUnsyncedSessions };

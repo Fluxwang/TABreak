@@ -28,5 +28,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
     }
+  },
+  "dependencies": {
+    "googleapis": "^173.0.0"
   }
 }

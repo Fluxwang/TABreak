@@ -4,6 +4,8 @@ const { TimerEngine } = require('./timer');
 const { showNotification } = require('./notifications');
 const { loadSettings, saveSettings } = require('./settings');
 const { recordSession, getStatsSummary } = require('./stats');
+const googleAuth = require('./googleAuth');
+const googleCalendarSync = require('./googleCalendarSync');
 
 const APP_USER_MODEL_ID = 'com.tabreak.app';
 const ICON_PATH = path.join(__dirname, '..', '..', 'assets', 'icon.png');
@@ -181,10 +183,15 @@ app.whenReady().then(() => {
   createWindow();
   createTray();
 
+  if (googleAuth.isConnected()) {
+    googleCalendarSync.syncPendingSessions(settings);
+  }
+
   timer.on('change', broadcastState);
   timer.on('focus-ended', () => {
     const snapshot = timer.getSnapshot();
-    recordSession({ durationMs: snapshot.focusDurationMs, taskName: snapshot.taskName });
+    recordSession({ durationMs: snapshot.focusDurationMs, taskName: snapshot.taskName, startedAt: snapshot.startedAt });
+    googleCalendarSync.syncPendingSessions(settings);
     const statsSummary = getStatsSummary();
     if (statsWindow) statsWindow.webContents.send('stats-update', statsSummary);
     if (settingsWindow) settingsWindow.webContents.send('stats-update', statsSummary);
@@ -256,7 +263,11 @@ ipcMain.handle('set-autolaunch', (_event, enabled) => {
 ipcMain.handle('get-settings', () => settings);
 
 ipcMain.handle('set-settings', (_event, patch) => {
-  settings = { ...settings, ...patch };
+  settings = {
+    ...settings,
+    ...patch,
+    ...(patch.googleCalendar ? { googleCalendar: { ...settings.googleCalendar, ...patch.googleCalendar } } : {}),
+  };
   saveSettings(settings);
   if (patch.focusMinutes || patch.breakMinutes) {
     timer.setDurations({
@@ -265,6 +276,26 @@ ipcMain.handle('set-settings', (_event, patch) => {
     });
   }
   return settings;
+});
+
+ipcMain.handle('get-google-calendar-status', () => ({ connected: googleAuth.isConnected() }));
+
+ipcMain.handle('connect-google-calendar', async () => {
+  const result = await googleAuth.connect({
+    clientId: settings.googleCalendar.clientId,
+    clientSecret: settings.googleCalendar.clientSecret,
+  });
+  if (result.success) {
+    googleCalendarSync.syncPendingSessions(settings);
+  }
+  return result;
+});
+
+ipcMain.handle('disconnect-google-calendar', () => {
+  googleAuth.clearToken();
+  settings.googleCalendar.dedicatedCalendarId = null;
+  saveSettings(settings);
+  return { connected: false };
 });
 
 ipcMain.handle('get-stats', () => getStatsSummary());

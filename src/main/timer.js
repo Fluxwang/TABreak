@@ -12,6 +12,7 @@ class TimerEngine extends EventEmitter {
     this.remainingMs = 0;
     this.intervalId = null;
     this.taskName = '';
+    this.startedAt = null;
   }
 
   getSnapshot() {
@@ -21,6 +22,7 @@ class TimerEngine extends EventEmitter {
       focusDurationMs: this.focusDurationMs,
       breakDurationMs: this.breakDurationMs,
       taskName: this.taskName,
+      startedAt: this.startedAt,
     };
   }
 
@@ -39,6 +41,7 @@ class TimerEngine extends EventEmitter {
     if (this.state === 'idle' && typeof taskName === 'string') {
       this.taskName = taskName.trim();
     }
+    this.startedAt = Date.now();
     this._setState('focusing', this.focusDurationMs);
     return this.getSnapshot();
   }
@@ -51,6 +54,7 @@ class TimerEngine extends EventEmitter {
 
   continueFocus() {
     if (this.state !== 'breaking' && this.state !== 'breakEnded') return this.getSnapshot();
+    this.startedAt = Date.now();
     this._setState('focusing', this.focusDurationMs);
     return this.getSnapshot();
   }
@@ -75,6 +79,7 @@ class TimerEngine extends EventEmitter {
     this.state = 'idle';
     this.remainingMs = 0;
     this.taskName = '';
+    this.startedAt = null;
     this._emitChange();
     return this.getSnapshot();
   }

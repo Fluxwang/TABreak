@@ -21,6 +21,12 @@ const DEFAULTS = {
   ],
   autoSilenceFullscreen: true,
   quietDuringMeetings: false,
+  googleCalendar: {
+    clientId: '',
+    clientSecret: '',
+    calendarTarget: 'dedicated',
+    dedicatedCalendarId: null,
+  },
 };
 
 function loadSettings() {

@@ -17,6 +17,9 @@ contextBridge.exposeInMainWorld('api', {
   openStatsWindow: () => ipcRenderer.invoke('open-stats-window'),
   getAppVersion: () => ipcRenderer.invoke('get-app-version'),
   getStats: () => ipcRenderer.invoke('get-stats'),
+  getGoogleCalendarStatus: () => ipcRenderer.invoke('get-google-calendar-status'),
+  connectGoogleCalendar: () => ipcRenderer.invoke('connect-google-calendar'),
+  disconnectGoogleCalendar: () => ipcRenderer.invoke('disconnect-google-calendar'),
   onStateUpdate: (callback) => {
     ipcRenderer.on('state-update', (_event, snapshot) => callback(snapshot));
   },

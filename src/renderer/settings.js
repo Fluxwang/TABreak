@@ -17,6 +17,11 @@ const swSoundEl = document.getElementById('swSound');
 const breakMessagesEl = document.getElementById('breakMessages');
 const swFullscreenSilenceEl = document.getElementById('swFullscreenSilence');
 const swMeetingQuietEl = document.getElementById('swMeetingQuiet');
+const gcalClientIdEl = document.getElementById('gcalClientId');
+const gcalClientSecretEl = document.getElementById('gcalClientSecret');
+const gcalStatusTextEl = document.getElementById('gcalStatusText');
+const gcalConnectBtnEl = document.getElementById('gcalConnectBtn');
+const segCalendarTargetEl = document.getElementById('segCalendarTarget');
 const aboutVersionEl = document.getElementById('aboutVersion');
 const cardCountEl = document.getElementById('cardCount');
 const cardDurationEl = document.getElementById('cardDuration');
@@ -141,6 +146,10 @@ async function init() {
   setSwitch(swFullscreenSilenceEl, settings.autoSilenceFullscreen);
   setSwitch(swMeetingQuietEl, settings.quietDuringMeetings);
 
+  gcalClientIdEl.value = settings.googleCalendar.clientId;
+  gcalClientSecretEl.value = settings.googleCalendar.clientSecret;
+  highlightSeg(segCalendarTargetEl, settings.googleCalendar.calendarTarget);
+
   const version = await window.api.getAppVersion();
   aboutVersionEl.textContent = `版本 ${version.app} · Electron ${version.electron}`;
 
@@ -225,6 +234,47 @@ async function init() {
     const next = !isOn(swMeetingQuietEl);
     setSwitch(swMeetingQuietEl, next);
     window.api.setSettings({ quietDuringMeetings: next });
+  };
+
+  gcalClientIdEl.onchange = () => {
+    window.api.setSettings({ googleCalendar: { clientId: gcalClientIdEl.value.trim() } });
+  };
+  gcalClientSecretEl.onchange = () => {
+    window.api.setSettings({ googleCalendar: { clientSecret: gcalClientSecretEl.value.trim() } });
+  };
+  segCalendarTargetEl.querySelectorAll('.seg-opt').forEach((btn) => {
+    btn.onclick = () => {
+      highlightSeg(segCalendarTargetEl, btn.dataset.value);
+      window.api.setSettings({ googleCalendar: { calendarTarget: btn.dataset.value } });
+    };
+  });
+
+  function renderGoogleCalendarStatus(connected) {
+    gcalStatusTextEl.textContent = connected ? '已连接' : '未连接';
+    gcalConnectBtnEl.textContent = connected ? '断开' : '连接';
+    gcalConnectBtnEl.classList.toggle('connected', connected);
+    gcalConnectBtnEl.dataset.connected = connected ? '1' : '';
+  }
+
+  const gcalStatus = await window.api.getGoogleCalendarStatus();
+  renderGoogleCalendarStatus(gcalStatus.connected);
+
+  gcalConnectBtnEl.onclick = async () => {
+    if (gcalConnectBtnEl.dataset.connected) {
+      await window.api.disconnectGoogleCalendar();
+      renderGoogleCalendarStatus(false);
+      return;
+    }
+    gcalConnectBtnEl.disabled = true;
+    gcalStatusTextEl.textContent = '等待浏览器授权中…';
+    const result = await window.api.connectGoogleCalendar();
+    gcalConnectBtnEl.disabled = false;
+    if (result.success) {
+      renderGoogleCalendarStatus(true);
+    } else {
+      renderGoogleCalendarStatus(false);
+      gcalStatusTextEl.textContent = result.error || '连接失败';
+    }
   };
 
   const stats = await window.api.getStats();
