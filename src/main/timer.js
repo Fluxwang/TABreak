@@ -7,10 +7,14 @@ class TimerEngine extends EventEmitter {
   constructor() {
     super();
     this.state = 'idle';
+    this.mode = 'countdown';
     this.focusDurationMs = DEFAULT_FOCUS_MS;
     this.breakDurationMs = DEFAULT_BREAK_MS;
     this.remainingMs = 0;
     this.deadlineAt = null;
+    this.elapsedMs = 0;
+    this.elapsedBaseMs = 0;
+    this.runningSince = null;
     this.intervalId = null;
     this.taskName = '';
     this.startedAt = null;
@@ -19,7 +23,9 @@ class TimerEngine extends EventEmitter {
   getSnapshot() {
     return {
       state: this.state,
+      mode: this.mode,
       remainingMs: this.remainingMs,
+      elapsedMs: this.elapsedMs,
       focusDurationMs: this.focusDurationMs,
       breakDurationMs: this.breakDurationMs,
       taskName: this.taskName,
@@ -35,15 +41,20 @@ class TimerEngine extends EventEmitter {
     return this.getSnapshot();
   }
 
-  startFocus(taskName) {
+  startFocus(taskName, mode) {
     if (this.state !== 'idle' && this.state !== 'breaking' && this.state !== 'breakEnded') {
       return this.getSnapshot();
     }
-    if (this.state === 'idle' && typeof taskName === 'string') {
-      this.taskName = taskName.trim();
+    if (this.state === 'idle') {
+      if (typeof taskName === 'string') this.taskName = taskName.trim();
+      this.mode = mode === 'stopwatch' ? 'stopwatch' : 'countdown';
     }
     this.startedAt = Date.now();
-    this._setState('focusing', this.focusDurationMs);
+    if (this.mode === 'stopwatch') {
+      this._startStopwatchSegment(0);
+    } else {
+      this._setState('focusing', this.focusDurationMs);
+    }
     return this.getSnapshot();
   }
 
@@ -56,15 +67,24 @@ class TimerEngine extends EventEmitter {
   continueFocus() {
     if (this.state !== 'breaking' && this.state !== 'breakEnded') return this.getSnapshot();
     this.startedAt = Date.now();
-    this._setState('focusing', this.focusDurationMs);
+    if (this.mode === 'stopwatch') {
+      this._startStopwatchSegment(0);
+    } else {
+      this._setState('focusing', this.focusDurationMs);
+    }
     return this.getSnapshot();
   }
 
   pauseFocus() {
     if (this.state !== 'focusing') return this.getSnapshot();
-    this._refreshRemaining();
     this._clearInterval();
-    this.deadlineAt = null;
+    if (this.mode === 'stopwatch') {
+      this._refreshElapsed();
+      this.runningSince = null;
+    } else {
+      this._refreshRemaining();
+      this.deadlineAt = null;
+    }
     this.state = 'paused';
     this._emitChange();
     return this.getSnapshot();
@@ -72,7 +92,23 @@ class TimerEngine extends EventEmitter {
 
   resumeFocus() {
     if (this.state !== 'paused') return this.getSnapshot();
-    this._setState('focusing', this.remainingMs);
+    if (this.mode === 'stopwatch') {
+      this._startStopwatchSegment(this.elapsedMs);
+    } else {
+      this._setState('focusing', this.remainingMs);
+    }
+    return this.getSnapshot();
+  }
+
+  completeFocus() {
+    if (this.mode !== 'stopwatch') return this.getSnapshot();
+    if (this.state !== 'focusing' && this.state !== 'paused') return this.getSnapshot();
+    this._refreshElapsed();
+    this._clearInterval();
+    this.runningSince = null;
+    this.state = 'focusEnded';
+    this._emitChange();
+    this.emit('focus-ended');
     return this.getSnapshot();
   }
 
@@ -82,6 +118,8 @@ class TimerEngine extends EventEmitter {
     this.state = 'idle';
     this.remainingMs = 0;
     this.deadlineAt = null;
+    this.elapsedMs = 0;
+    this.runningSince = null;
     this.taskName = '';
     this.startedAt = null;
     this._emitChange();
@@ -99,7 +137,24 @@ class TimerEngine extends EventEmitter {
     }
   }
 
+  _startStopwatchSegment(baseMs) {
+    this._clearInterval();
+    this.state = 'focusing';
+    this.remainingMs = 0;
+    this.deadlineAt = null;
+    this.elapsedBaseMs = baseMs;
+    this.elapsedMs = baseMs;
+    this.runningSince = Date.now();
+    this._emitChange();
+    this.intervalId = setInterval(() => this._tick(), 1000);
+  }
+
   _tick() {
+    if (this.mode === 'stopwatch') {
+      this._refreshElapsed();
+      this._emitChange();
+      return;
+    }
     this._refreshRemaining();
     if (this.remainingMs <= 0) {
       this.remainingMs = 0;
@@ -129,6 +184,12 @@ class TimerEngine extends EventEmitter {
   _refreshRemaining() {
     if (this.deadlineAt !== null) {
       this.remainingMs = Math.max(0, this.deadlineAt - Date.now());
+    }
+  }
+
+  _refreshElapsed() {
+    if (this.runningSince !== null) {
+      this.elapsedMs = this.elapsedBaseMs + Math.max(0, Date.now() - this.runningSince);
     }
   }
 

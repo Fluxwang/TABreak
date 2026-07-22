@@ -12,6 +12,11 @@
     <section class="view view-idle" id="viewIdle">
       <p class="hint">准备好了，就开始一段专注吧</p>
 
+      <div class="mode-toggle" id="modeToggle">
+        <button type="button" class="mode-option active" data-mode="countdown">倒计时</button>
+        <button type="button" class="mode-option" data-mode="stopwatch">正计时</button>
+      </div>
+
       <div class="ring-wrap">
         <svg viewBox="0 0 200 200">
           <circle class="ring-dots" id="ringDots" cx="100" cy="100" r="86" />
@@ -19,7 +24,7 @@
         </svg>
         <div class="ring-center">
           <div class="ring-time" id="idlePreviewTime">45:00</div>
-          <div class="ring-caption">预计时长</div>
+          <div class="ring-caption" id="idlePreviewCaption">预计时长</div>
         </div>
       </div>
 

@@ -66,6 +66,39 @@ body {
   color: var(--text-secondary);
 }
 
+.mode-toggle {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: transparent;
+}
+
+.mode-option {
+  min-width: 66px;
+  height: 30px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 15px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.mode-option:hover {
+  color: var(--accent);
+}
+
+.mode-option.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .ring-wrap {
   position: relative;
   width: 190px;

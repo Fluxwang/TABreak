@@ -1,15 +1,22 @@
-const path = require('path');
-const { app, BrowserWindow, Tray, Menu, ipcMain, nativeImage } = require('electron');
-const { TimerEngine } = require('./timer');
-const { showNotification } = require('./notifications');
-const { loadSettings, normalizeSettings, saveSettings } = require('./settings');
-const { recordSession, getStatsSummary } = require('./stats');
-const { InterruptionPolicy } = require('./interruptionPolicy');
-const googleAuth = require('./googleAuth');
-const googleCalendarSync = require('./googleCalendarSync');
+const path = require("path");
+const {
+  app,
+  BrowserWindow,
+  Tray,
+  Menu,
+  ipcMain,
+  nativeImage,
+} = require("electron");
+const { TimerEngine } = require("./timer");
+const { showNotification } = require("./notifications");
+const { loadSettings, normalizeSettings, saveSettings } = require("./settings");
+const { recordSession, getStatsSummary } = require("./stats");
+const { InterruptionPolicy } = require("./interruptionPolicy");
+const googleAuth = require("./googleAuth");
+const googleCalendarSync = require("./googleCalendarSync");
 
-const APP_USER_MODEL_ID = 'com.tabreak.app';
-const ICON_PATH = path.join(__dirname, '..', '..', 'assets', 'icon.png');
+const APP_USER_MODEL_ID = "com.tabreak.app";
+const ICON_PATH = path.join(__dirname, "..", "..", "assets", "icon.png");
 
 app.setAppUserModelId(APP_USER_MODEL_ID);
 
@@ -28,25 +35,35 @@ let settings = null;
 
 const timer = new TimerEngine();
 const interruptionPolicy = new InterruptionPolicy({
-  isMeetingActive: (currentSettings) => googleCalendarSync.isMeetingActive(currentSettings),
+  isMeetingActive: (currentSettings) =>
+    googleCalendarSync.isMeetingActive(currentSettings),
 });
 
 function formatState(state) {
   switch (state) {
-    case 'idle': return '待机';
-    case 'focusing': return '专注中';
-    case 'paused': return '已暂停';
-    case 'focusEnded': return '该休息了';
-    case 'breaking': return '休息中';
-    case 'breakEnded': return '休息结束';
-    default: return '';
+    case "idle":
+      return "待机";
+    case "focusing":
+      return "专注中";
+    case "paused":
+      return "已暂停";
+    case "focusEnded":
+      return "该休息了";
+    case "breaking":
+      return "休息中";
+    case "breakEnded":
+      return "休息结束";
+    default:
+      return "";
   }
 }
 
 function formatDuration(ms) {
   const totalSeconds = Math.max(0, Math.round(ms / 1000));
-  const m = Math.floor(totalSeconds / 60).toString().padStart(2, '0');
-  const s = (totalSeconds % 60).toString().padStart(2, '0');
+  const m = Math.floor(totalSeconds / 60)
+    .toString()
+    .padStart(2, "0");
+  const s = (totalSeconds % 60).toString().padStart(2, "0");
   return `${m}:${s}`;
 }
 
@@ -55,34 +72,37 @@ function createAppWindow(options, page) {
     icon: ICON_PATH,
     ...options,
     webPreferences: {
-      preload: path.join(__dirname, '..', 'preload', 'preload.js'),
+      preload: path.join(__dirname, "..", "preload", "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
     },
   });
   window.setMenuBarVisibility(false);
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  window.webContents.on('will-navigate', (event) => event.preventDefault());
-  window.loadFile(path.join(__dirname, '..', 'renderer', page));
+  window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  window.webContents.on("will-navigate", (event) => event.preventDefault());
+  window.loadFile(path.join(__dirname, "..", "renderer", page));
   return window;
 }
 
 function createWindow() {
-  mainWindow = createAppWindow({
-    width: 400,
-    height: 580,
-    resizable: false,
-  }, 'index.html');
+  mainWindow = createAppWindow(
+    {
+      width: 400,
+      height: 610,
+      resizable: false,
+    },
+    "index.html",
+  );
 
-  mainWindow.on('close', (event) => {
+  mainWindow.on("close", (event) => {
     if (!isQuitting && (isForcedBreakActive || settings.minimizeToTray)) {
       event.preventDefault();
       if (isForcedBreakActive) mainWindow.show();
       else mainWindow.hide();
     }
   });
-  mainWindow.on('closed', () => {
+  mainWindow.on("closed", () => {
     mainWindow = null;
   });
 }
@@ -99,13 +119,16 @@ function createSettingsWindow() {
     settingsWindow.focus();
     return;
   }
-  settingsWindow = createAppWindow({
-    width: 760,
-    height: 560,
-    minWidth: 640,
-    minHeight: 460,
-  }, 'settings.html');
-  settingsWindow.on('closed', () => {
+  settingsWindow = createAppWindow(
+    {
+      width: 760,
+      height: 560,
+      minWidth: 640,
+      minHeight: 460,
+    },
+    "settings.html",
+  );
+  settingsWindow.on("closed", () => {
     settingsWindow = null;
   });
 }
@@ -116,45 +139,59 @@ function createStatsWindow() {
     statsWindow.focus();
     return;
   }
-  statsWindow = createAppWindow({
-    width: 760,
-    height: 520,
-    minWidth: 620,
-    minHeight: 420,
-  }, 'stats.html');
-  statsWindow.on('closed', () => {
+  statsWindow = createAppWindow(
+    {
+      width: 760,
+      height: 520,
+      minWidth: 620,
+      minHeight: 420,
+    },
+    "stats.html",
+  );
+  statsWindow.on("closed", () => {
     statsWindow = null;
   });
 }
 
 function pickBreakMessage() {
   const messages = settings.breakMessages;
-  if (!messages || messages.length === 0) return '';
+  if (!messages || messages.length === 0) return "";
   return messages[Math.floor(Math.random() * messages.length)];
 }
 
 function createTray() {
-  const trayIcon = nativeImage.createFromPath(ICON_PATH).resize({ width: 32, height: 32 });
+  const trayIcon = nativeImage
+    .createFromPath(ICON_PATH)
+    .resize({ width: 32, height: 32 });
   tray = new Tray(trayIcon);
-  tray.setToolTip('TABreak');
-  tray.on('click', showMainWindow);
+  tray.setToolTip("TABreak");
+  tray.on("click", showMainWindow);
   updateTrayMenu();
 }
 
 function updateTrayMenu() {
   if (!tray) return;
   const snapshot = timer.getSnapshot();
-  const statusLabel = snapshot.state === 'idle'
-    ? '待机中'
-    : `${formatState(snapshot.state)} ${formatDuration(snapshot.remainingMs)}`;
+  const statusMs =
+    snapshot.mode === "stopwatch" ? snapshot.elapsedMs : snapshot.remainingMs;
+  const statusLabel =
+    snapshot.state === "idle"
+      ? "待机中"
+      : `${formatState(snapshot.state)} ${formatDuration(statusMs)}`;
   const contextMenu = Menu.buildFromTemplate([
     { label: statusLabel, enabled: false },
-    { type: 'separator' },
-    { label: '显示主界面', click: showMainWindow },
-    { label: '设置', click: createSettingsWindow },
-    { label: '统计', click: createStatsWindow },
-    { type: 'separator' },
-    { label: '退出', click: () => { isQuitting = true; app.quit(); } },
+    { type: "separator" },
+    { label: "显示主界面", click: showMainWindow },
+    { label: "设置", click: createSettingsWindow },
+    { label: "统计", click: createStatsWindow },
+    { type: "separator" },
+    {
+      label: "退出",
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    },
   ]);
   tray.setContextMenu(contextMenu);
   tray.setToolTip(`TABreak - ${statusLabel}`);
@@ -162,18 +199,19 @@ function updateTrayMenu() {
 
 function broadcastState() {
   const snapshot = getRuntimeSnapshot();
-  if (mainWindow) mainWindow.webContents.send('state-update', snapshot);
+  if (mainWindow) mainWindow.webContents.send("state-update", snapshot);
   updateTrayMenu();
 }
 
 function getRuntimeSnapshot() {
-  return { ...timer.getSnapshot(), breakMode: settings?.breakMode || 'soft' };
+  return { ...timer.getSnapshot(), breakMode: settings?.breakMode || "soft" };
 }
 
 function broadcastStats() {
   const summary = getStatsSummary();
   [mainWindow, settingsWindow, statsWindow].forEach((window) => {
-    if (window && !window.isDestroyed()) window.webContents.send('stats-update', summary);
+    if (window && !window.isDestroyed())
+      window.webContents.send("stats-update", summary);
   });
 }
 
@@ -181,7 +219,7 @@ function enterForcedBreak() {
   if (!mainWindow || mainWindow.isDestroyed()) createWindow();
   isForcedBreakActive = true;
   mainWindow.setResizable(true);
-  mainWindow.setAlwaysOnTop(true, 'screen-saver');
+  mainWindow.setAlwaysOnTop(true, "screen-saver");
   mainWindow.setKiosk(true);
   mainWindow.show();
   mainWindow.focus();
@@ -199,14 +237,14 @@ function exitForcedBreak() {
 }
 
 function presentBreakReminder() {
-  if (timer.getSnapshot().state !== 'focusEnded') return;
+  if (timer.getSnapshot().state !== "focusEnded") return;
   showNotification({
-    title: '该休息一下了',
-    body: pickBreakMessage() || '已经专注了一段时间，起来走走吧',
+    title: "该休息一下了",
+    body: pickBreakMessage() || "已经专注了一段时间，起来走走吧",
     silent: !settings.soundEnabled,
     onClick: showMainWindow,
   });
-  if (settings.breakMode === 'force') {
+  if (settings.breakMode === "force") {
     timer.startBreak();
     enterForcedBreak();
   } else {
@@ -219,7 +257,7 @@ function applyAutoLaunch(enabled) {
   app.setLoginItemSettings({ openAtLogin: enabled, path: process.execPath });
 }
 
-app.on('second-instance', () => {
+app.on("second-instance", () => {
   showMainWindow();
 });
 
@@ -238,88 +276,110 @@ app.whenReady().then(() => {
     googleCalendarSync.syncPendingSessions(settings);
   }
 
-  timer.on('change', broadcastState);
-  timer.on('focus-ended', () => {
+  timer.on("change", broadcastState);
+  timer.on("focus-ended", () => {
     const snapshot = timer.getSnapshot();
-    recordSession({ durationMs: snapshot.focusDurationMs, taskName: snapshot.taskName, startedAt: snapshot.startedAt });
+    const durationMs =
+      snapshot.mode === "stopwatch"
+        ? snapshot.elapsedMs
+        : snapshot.focusDurationMs;
+    recordSession({
+      durationMs,
+      taskName: snapshot.taskName,
+      startedAt: snapshot.startedAt,
+    });
     googleCalendarSync.syncPendingSessions(settings);
     broadcastStats();
     interruptionPolicy.waitUntilReady(() => settings, presentBreakReminder);
   });
-  timer.on('break-ended', () => {
+  timer.on("break-ended", () => {
     exitForcedBreak();
     showNotification({
-      title: '休息结束',
-      body: '准备好了吗?要继续专注了吗?',
+      title: "休息结束",
+      body: "准备好了吗?要继续专注了吗?",
       silent: !settings.soundEnabled,
       onClick: showMainWindow,
     });
     showMainWindow();
   });
 
-  app.on('activate', () => {
+  app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
 
-app.on('before-quit', () => {
+app.on("before-quit", () => {
   isQuitting = true;
   interruptionPolicy.cancel();
 });
 
-app.on('window-all-closed', () => {
+app.on("window-all-closed", () => {
   // keep running in tray; do not quit
 });
 
-ipcMain.handle('get-state', () => getRuntimeSnapshot());
+ipcMain.handle("get-state", () => getRuntimeSnapshot());
 
-ipcMain.handle('set-durations', (_event, payload) => timer.setDurations(payload));
+ipcMain.handle("set-durations", (_event, payload) =>
+  timer.setDurations(payload),
+);
 
-ipcMain.handle('start-focus', (_event, taskName) => {
-  const snapshot = timer.startFocus(taskName);
+ipcMain.handle("start-focus", (_event, payload) => {
+  const { taskName, mode } =
+    payload && typeof payload === "object" ? payload : { taskName: payload };
+  const snapshot = timer.startFocus(taskName, mode);
   if (mainWindow) mainWindow.hide();
   return snapshot;
 });
 
-ipcMain.handle('start-break', () => (
-  settings.breakMode === 'force' ? getRuntimeSnapshot() : timer.startBreak()
-));
+ipcMain.handle("start-break", () =>
+  settings.breakMode === "force" ? getRuntimeSnapshot() : timer.startBreak(),
+);
 
-ipcMain.handle('continue-focus', () => {
+ipcMain.handle("continue-focus", () => {
   if (isForcedBreakActive) return getRuntimeSnapshot();
   const snapshot = timer.continueFocus();
   if (mainWindow) mainWindow.hide();
   return snapshot;
 });
 
-ipcMain.handle('pause-focus', () => timer.pauseFocus());
+ipcMain.handle("complete-focus", () => timer.completeFocus());
 
-ipcMain.handle('resume-focus', () => timer.resumeFocus());
+ipcMain.handle("pause-focus", () => timer.pauseFocus());
 
-ipcMain.handle('cancel-focus', () => timer.cancelFocus());
+ipcMain.handle("resume-focus", () => timer.resumeFocus());
 
-ipcMain.handle('get-autolaunch', () => settings.autoLaunch);
+ipcMain.handle("cancel-focus", () => timer.cancelFocus());
 
-ipcMain.handle('set-autolaunch', (_event, enabled) => {
+ipcMain.handle("get-autolaunch", () => settings.autoLaunch);
+
+ipcMain.handle("set-autolaunch", (_event, enabled) => {
   settings.autoLaunch = enabled;
   saveSettings(settings);
   applyAutoLaunch(enabled);
   return settings.autoLaunch;
 });
 
-ipcMain.handle('get-settings', () => settings);
+ipcMain.handle("get-settings", () => settings);
 
-ipcMain.handle('set-settings', (_event, patch) => {
-  const safePatch = patch && typeof patch === 'object' ? patch : {};
+ipcMain.handle("set-settings", (_event, patch) => {
+  const safePatch = patch && typeof patch === "object" ? patch : {};
   settings = normalizeSettings({
     ...settings,
     ...safePatch,
     ...(safePatch.googleCalendar
-      ? { googleCalendar: { ...settings.googleCalendar, ...safePatch.googleCalendar } }
+      ? {
+          googleCalendar: {
+            ...settings.googleCalendar,
+            ...safePatch.googleCalendar,
+          },
+        }
       : {}),
   });
   saveSettings(settings);
-  if (Object.hasOwn(safePatch, 'focusMinutes') || Object.hasOwn(safePatch, 'breakMinutes')) {
+  if (
+    Object.hasOwn(safePatch, "focusMinutes") ||
+    Object.hasOwn(safePatch, "breakMinutes")
+  ) {
     timer.setDurations({
       focusDurationMs: settings.focusMinutes * 60 * 1000,
       breakDurationMs: settings.breakMinutes * 60 * 1000,
@@ -329,9 +389,11 @@ ipcMain.handle('set-settings', (_event, patch) => {
   return settings;
 });
 
-ipcMain.handle('get-google-calendar-status', () => ({ connected: googleAuth.isConnected() }));
+ipcMain.handle("get-google-calendar-status", () => ({
+  connected: googleAuth.isConnected(),
+}));
 
-ipcMain.handle('connect-google-calendar', async () => {
+ipcMain.handle("connect-google-calendar", async () => {
   const result = await googleAuth.connect({
     clientId: settings.googleCalendar.clientId,
     clientSecret: settings.googleCalendar.clientSecret,
@@ -342,20 +404,20 @@ ipcMain.handle('connect-google-calendar', async () => {
   return result;
 });
 
-ipcMain.handle('disconnect-google-calendar', () => {
+ipcMain.handle("disconnect-google-calendar", () => {
   googleAuth.clearToken();
   settings.googleCalendar.dedicatedCalendarId = null;
   saveSettings(settings);
   return { connected: false };
 });
 
-ipcMain.handle('get-stats', () => getStatsSummary());
+ipcMain.handle("get-stats", () => getStatsSummary());
 
-ipcMain.handle('open-settings-window', () => createSettingsWindow());
+ipcMain.handle("open-settings-window", () => createSettingsWindow());
 
-ipcMain.handle('open-stats-window', () => createStatsWindow());
+ipcMain.handle("open-stats-window", () => createStatsWindow());
 
-ipcMain.handle('get-app-version', () => ({
+ipcMain.handle("get-app-version", () => ({
   app: app.getVersion(),
   electron: process.versions.electron,
 }));
