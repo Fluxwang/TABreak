@@ -27,7 +27,15 @@ const DEFAULTS = {
     calendarTarget: 'dedicated',
     dedicatedCalendarId: null,
   },
+  webSync: {
+    enabled: false,
+    endpoint: '',
+    secret: '',
+  },
 };
+
+// 嵌套设置在 IPC 里以局部补丁形式到达，需要与现有值合并而非整体替换。
+const NESTED_KEYS = ['googleCalendar', 'webSync'];
 
 function numberInRange(value, fallback, min, max) {
   const parsed = Number(value);
@@ -36,6 +44,7 @@ function numberInRange(value, fallback, min, max) {
 
 function normalizeSettings(value = {}) {
   const googleCalendar = value.googleCalendar || {};
+  const webSync = value.webSync || {};
   return {
     autoLaunch: typeof value.autoLaunch === 'boolean' ? value.autoLaunch : DEFAULTS.autoLaunch,
     minimizeToTray: typeof value.minimizeToTray === 'boolean' ? value.minimizeToTray : DEFAULTS.minimizeToTray,
@@ -62,7 +71,21 @@ function normalizeSettings(value = {}) {
         ? googleCalendar.dedicatedCalendarId
         : null,
     },
+    webSync: {
+      enabled: typeof webSync.enabled === 'boolean' ? webSync.enabled : DEFAULTS.webSync.enabled,
+      endpoint: typeof webSync.endpoint === 'string' ? webSync.endpoint.trim() : '',
+      secret: typeof webSync.secret === 'string' ? webSync.secret.trim() : '',
+    },
   };
+}
+
+function mergeSettingsPatch(settings, patch) {
+  const safePatch = patch && typeof patch === 'object' ? patch : {};
+  const merged = { ...settings, ...safePatch };
+  NESTED_KEYS.forEach((key) => {
+    if (safePatch[key]) merged[key] = { ...settings[key], ...safePatch[key] };
+  });
+  return normalizeSettings(merged);
 }
 
 function loadSettings() {
@@ -73,4 +96,4 @@ function saveSettings(settings) {
   writeJsonAtomic(getSettingsPath(), normalizeSettings(settings));
 }
 
-module.exports = { DEFAULTS, loadSettings, normalizeSettings, saveSettings };
+module.exports = { DEFAULTS, loadSettings, mergeSettingsPatch, normalizeSettings, saveSettings };

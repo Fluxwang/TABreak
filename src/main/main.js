@@ -9,8 +9,13 @@ const {
 } = require("electron");
 const { TimerEngine } = require("./timer");
 const { showNotification } = require("./notifications");
-const { loadSettings, normalizeSettings, saveSettings } = require("./settings");
+const {
+  loadSettings,
+  mergeSettingsPatch,
+  saveSettings,
+} = require("./settings");
 const { recordSession, getStatsSummary } = require("./stats");
+const { createStatusPusher, sendOverHttp } = require("./statusPush");
 const { InterruptionPolicy } = require("./interruptionPolicy");
 const googleAuth = require("./googleAuth");
 const googleCalendarSync = require("./googleCalendarSync");
@@ -37,6 +42,12 @@ const timer = new TimerEngine();
 const interruptionPolicy = new InterruptionPolicy({
   isMeetingActive: (currentSettings) =>
     googleCalendarSync.isMeetingActive(currentSettings),
+});
+const statusPusher = createStatusPusher({
+  getSettings: () => settings,
+  getSnapshot: () => timer.getSnapshot(),
+  getStats: () => getStatsSummary(),
+  send: sendOverHttp,
 });
 
 function formatState(state) {
@@ -201,6 +212,7 @@ function broadcastState() {
   const snapshot = getRuntimeSnapshot();
   if (mainWindow) mainWindow.webContents.send("state-update", snapshot);
   updateTrayMenu();
+  statusPusher.handleTimerChange(snapshot);
 }
 
 function getRuntimeSnapshot() {
@@ -271,6 +283,7 @@ app.whenReady().then(() => {
 
   createWindow();
   createTray();
+  statusPusher.start();
 
   if (googleAuth.isConnected()) {
     googleCalendarSync.syncPendingSessions(settings);
@@ -311,6 +324,7 @@ app.whenReady().then(() => {
 app.on("before-quit", () => {
   isQuitting = true;
   interruptionPolicy.cancel();
+  statusPusher.stop();
 });
 
 app.on("window-all-closed", () => {
@@ -363,18 +377,7 @@ ipcMain.handle("get-settings", () => settings);
 
 ipcMain.handle("set-settings", (_event, patch) => {
   const safePatch = patch && typeof patch === "object" ? patch : {};
-  settings = normalizeSettings({
-    ...settings,
-    ...safePatch,
-    ...(safePatch.googleCalendar
-      ? {
-          googleCalendar: {
-            ...settings.googleCalendar,
-            ...safePatch.googleCalendar,
-          },
-        }
-      : {}),
-  });
+  settings = mergeSettingsPatch(settings, safePatch);
   saveSettings(settings);
   if (
     Object.hasOwn(safePatch, "focusMinutes") ||

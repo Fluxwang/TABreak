@@ -18,6 +18,9 @@ const gcalClientSecretEl = document.getElementById('gcalClientSecret');
 const gcalStatusTextEl = document.getElementById('gcalStatusText');
 const gcalConnectBtnEl = document.getElementById('gcalConnectBtn');
 const segCalendarTargetEl = document.getElementById('segCalendarTarget');
+const swWebSyncEl = document.getElementById('swWebSync');
+const webSyncEndpointEl = document.getElementById('webSyncEndpoint');
+const webSyncSecretEl = document.getElementById('webSyncSecret');
 const aboutVersionEl = document.getElementById('aboutVersion');
 const cardCountEl = document.getElementById('cardCount');
 const cardDurationEl = document.getElementById('cardDuration');
@@ -96,6 +99,10 @@ async function init() {
   gcalClientIdEl.value = settings.googleCalendar.clientId;
   gcalClientSecretEl.value = settings.googleCalendar.clientSecret;
   highlightSeg(segCalendarTargetEl, settings.googleCalendar.calendarTarget);
+
+  setSwitch(swWebSyncEl, settings.webSync.enabled);
+  webSyncEndpointEl.value = settings.webSync.endpoint;
+  webSyncSecretEl.value = settings.webSync.secret;
 
   const version = await window.api.getAppVersion();
   aboutVersionEl.textContent = `版本 ${version.app} · Electron ${version.electron}`;
@@ -189,6 +196,18 @@ async function init() {
   gcalClientSecretEl.onchange = () => {
     window.api.setSettings({ googleCalendar: { clientSecret: gcalClientSecretEl.value.trim() } });
   };
+  swWebSyncEl.onclick = () => {
+    const next = !isOn(swWebSyncEl);
+    setSwitch(swWebSyncEl, next);
+    window.api.setSettings({ webSync: { enabled: next } });
+  };
+  webSyncEndpointEl.onchange = () => {
+    window.api.setSettings({ webSync: { endpoint: webSyncEndpointEl.value.trim() } });
+  };
+  webSyncSecretEl.onchange = () => {
+    window.api.setSettings({ webSync: { secret: webSyncSecretEl.value.trim() } });
+  };
+
   segCalendarTargetEl.querySelectorAll('.seg-opt').forEach((btn) => {
     btn.onclick = () => {
       highlightSeg(segCalendarTargetEl, btn.dataset.value);

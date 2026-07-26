@@ -18,3 +18,17 @@ test('filters malformed break messages', () => {
   const settings = normalizeSettings({ breakMessages: [' hello ', 42, '', 'world'] });
   assert.deepEqual(settings.breakMessages, ['hello', 'world']);
 });
+
+test('fills webSync defaults and trims its endpoint and secret', () => {
+  const settings = normalizeSettings({});
+  assert.deepEqual(settings.webSync, { enabled: false, endpoint: '', secret: '' });
+
+  const configured = normalizeSettings({
+    webSync: { enabled: true, endpoint: '  https://status.example/api/status  ', secret: '  s3cret  ' },
+  });
+  assert.deepEqual(configured.webSync, {
+    enabled: true,
+    endpoint: 'https://status.example/api/status',
+    secret: 's3cret',
+  });
+});
