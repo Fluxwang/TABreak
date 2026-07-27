@@ -7,6 +7,7 @@ const {
   ipcMain,
   nativeImage,
   powerMonitor,
+  screen,
 } = require("electron");
 const { TimerEngine } = require("./timer");
 const { showNotification } = require("./notifications");
@@ -25,6 +26,10 @@ const { createNowPlaying } = require("./spotifyNowPlaying");
 
 const APP_USER_MODEL_ID = "com.tabreak.app";
 const ICON_PATH = path.join(__dirname, "..", "..", "assets", "icon.png");
+const MAIN_WINDOW_WIDTH = 400;
+// 内容区高度（不含标题栏），首页实测约 684，留一点余量作为初始值。
+const MAIN_WINDOW_DEFAULT_HEIGHT = 700;
+const MAIN_WINDOW_MIN_HEIGHT = 560;
 
 app.setAppUserModelId(APP_USER_MODEL_ID);
 
@@ -113,15 +118,45 @@ function createAppWindow(options, page) {
   return window;
 }
 
+// 首页内容比窗口高时按钮会被截断，加载完成后按实际内容高度调整一次。
+// 不同系统字体的行高有差异，写死高度不可靠，因此以渲染结果为准。
+async function fitMainWindowToContent(window) {
+  try {
+    const contentHeight = await window.webContents.executeJavaScript(
+      "document.body.scrollHeight",
+    );
+    if (window.isDestroyed() || !Number.isFinite(contentHeight)) return;
+    const { workAreaSize } = screen.getDisplayMatching(window.getBounds());
+    const frameHeight = window.getSize()[1] - window.getContentSize()[1];
+    const maxHeight = Math.max(MAIN_WINDOW_MIN_HEIGHT, workAreaSize.height - frameHeight);
+    const target = Math.min(Math.ceil(contentHeight), maxHeight);
+    window.setContentSize(MAIN_WINDOW_WIDTH, Math.max(target, MAIN_WINDOW_MIN_HEIGHT));
+    window.center();
+    // 屏幕放不下时改为可滚动，避免底部按钮仍然点不到。
+    if (contentHeight > target) {
+      await window.webContents.insertCSS("body { overflow-y: auto; }");
+    }
+  } catch {
+    // 测量失败时保留默认高度，不影响窗口显示。
+  }
+}
+
 function createWindow() {
   mainWindow = createAppWindow(
     {
-      width: 400,
-      height: 610,
+      width: MAIN_WINDOW_WIDTH,
+      height: MAIN_WINDOW_DEFAULT_HEIGHT,
+      useContentSize: true,
       resizable: false,
+      show: false,
     },
     "index.html",
   );
+
+  mainWindow.webContents.once("did-finish-load", async () => {
+    await fitMainWindowToContent(mainWindow);
+    if (!mainWindow.isDestroyed()) mainWindow.show();
+  });
 
   mainWindow.on("close", (event) => {
     if (!isQuitting && (isForcedBreakActive || settings.minimizeToTray)) {
