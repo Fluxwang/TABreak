@@ -228,8 +228,36 @@
           <input type="password" class="input" id="webSyncSecret" placeholder="与服务端 STATUS_PUSH_SECRET 相同" />
         </div>
 
+        <hr class="hr" />
+        <h3 style="margin-top: 18px;">正在听</h3>
+        <p class="tab-subtitle">让状态页显示你此刻在 Spotify 上听什么。</p>
+
+        <div class="prow">
+          <div>
+            <div class="plabel">读取 Spotify</div>
+            <div class="psub">关闭时状态页显示「暂无数据」</div>
+          </div>
+          <button type="button" class="switch" id="swSpotify"><span class="knob"></span></button>
+        </div>
+
+        <div class="prow stacked">
+          <div class="plabel">Client ID</div>
+          <input type="text" class="input" id="spotifyClientId" placeholder="从 Spotify Developer Dashboard 获取" />
+        </div>
+
+        <div class="prow">
+          <div>
+            <div class="plabel">连接状态</div>
+            <div class="psub" id="spotifyStatusText">未连接</div>
+          </div>
+          <button type="button" class="btn" id="spotifyConnectBtn">连接</button>
+        </div>
+
         <div class="note-box" style="margin-top: 18px;">
-          只推送专注状态、任务名与专注统计，不包含任何网址或文档内容。运行期间每分钟发出一次心跳，网页据此区分「不在专注」和「离线」。推送失败会被直接丢弃，不影响计时。
+          只推送专注状态、任务名、专注统计与正在播放的曲目，不包含任何网址或文档内容。运行期间每分钟发出一次心跳，网页据此区分「不在专注」和「离线」。推送失败会被直接丢弃，不影响计时。
+        </div>
+        <div class="note-box" style="margin-top: 12px;">
+          需要先在 Spotify Developer Dashboard 创建应用，把 Redirect URI 配置为 <code>http://127.0.0.1:5001/callback</code>，再把 Client ID 填在上面。走 PKCE 流程，<strong>不需要 Client Secret</strong>。手机上播放的歌同样会被读到。
         </div>
       </section>
 

@@ -6,6 +6,7 @@ const {
   Menu,
   ipcMain,
   nativeImage,
+  powerMonitor,
 } = require("electron");
 const { TimerEngine } = require("./timer");
 const { showNotification } = require("./notifications");
@@ -14,11 +15,13 @@ const {
   mergeSettingsPatch,
   saveSettings,
 } = require("./settings");
-const { recordSession, getStatsSummary } = require("./stats");
+const { recordSession, getStatsSummary, getTodaySessions } = require("./stats");
 const { createStatusPusher, sendOverHttp } = require("./statusPush");
 const { InterruptionPolicy } = require("./interruptionPolicy");
 const googleAuth = require("./googleAuth");
 const googleCalendarSync = require("./googleCalendarSync");
+const spotifyAuth = require("./spotifyAuth");
+const { createNowPlaying } = require("./spotifyNowPlaying");
 
 const APP_USER_MODEL_ID = "com.tabreak.app";
 const ICON_PATH = path.join(__dirname, "..", "..", "assets", "icon.png");
@@ -43,10 +46,24 @@ const interruptionPolicy = new InterruptionPolicy({
   isMeetingActive: (currentSettings) =>
     googleCalendarSync.isMeetingActive(currentSettings),
 });
+// 未开启或未授权时返回 null，页面显示「暂无数据」而非编造。
+const readNowPlaying = createNowPlaying({
+  getAccessToken: () => {
+    const { spotify } = settings || {};
+    if (!spotify || !spotify.enabled || !spotify.clientId) return null;
+    return spotifyAuth.getAccessToken(spotify.clientId);
+  },
+});
+
 const statusPusher = createStatusPusher({
   getSettings: () => settings,
   getSnapshot: () => timer.getSnapshot(),
   getStats: () => getStatsSummary(),
+  // Windows 上底层是 GetLastInputInfo：只认键盘与鼠标，全系统级。看视频、编译、
+  // 放音乐都不算「动」——这是有意的，屏幕上在动不代表人在。
+  getIdleMs: () => powerMonitor.getSystemIdleTime() * 1000,
+  getTodaySessions: () => getTodaySessions(),
+  readNowPlaying,
   send: sendOverHttp,
 });
 
@@ -300,6 +317,7 @@ app.whenReady().then(() => {
       durationMs,
       taskName: snapshot.taskName,
       startedAt: snapshot.startedAt,
+      category: snapshot.focusCategory,
     });
     googleCalendarSync.syncPendingSessions(settings);
     broadcastStats();
@@ -338,9 +356,9 @@ ipcMain.handle("set-durations", (_event, payload) =>
 );
 
 ipcMain.handle("start-focus", (_event, payload) => {
-  const { taskName, mode } =
+  const { taskName, mode, focusCategory } =
     payload && typeof payload === "object" ? payload : { taskName: payload };
-  const snapshot = timer.startFocus(taskName, mode);
+  const snapshot = timer.startFocus(taskName, mode, focusCategory);
   if (mainWindow) mainWindow.hide();
   return snapshot;
 });
@@ -411,6 +429,19 @@ ipcMain.handle("disconnect-google-calendar", () => {
   googleAuth.clearToken();
   settings.googleCalendar.dedicatedCalendarId = null;
   saveSettings(settings);
+  return { connected: false };
+});
+
+ipcMain.handle("get-spotify-status", () => ({
+  connected: spotifyAuth.isConnected(),
+}));
+
+ipcMain.handle("connect-spotify", async () =>
+  spotifyAuth.connect({ clientId: settings.spotify.clientId }),
+);
+
+ipcMain.handle("disconnect-spotify", () => {
+  spotifyAuth.clearToken();
   return { connected: false };
 });
 

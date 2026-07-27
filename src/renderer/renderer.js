@@ -5,6 +5,7 @@ const idlePreviewTimeEl = document.getElementById('idlePreviewTime');
 const idlePreviewCaptionEl = document.getElementById('idlePreviewCaption');
 const modeToggleEl = document.getElementById('modeToggle');
 const presetsEl = document.getElementById('presets');
+const categorySelectEl = document.getElementById('categorySelect');
 const taskInputEl = document.getElementById('taskInput');
 const startButtonEl = document.getElementById('startButton');
 const ringDotsEl = document.getElementById('ringDots');
@@ -199,7 +200,7 @@ async function onStartFocus() {
     const focusDurationMs = selectedMinutes * 60 * 1000;
     await window.api.setDurations({ focusDurationMs });
   }
-  await window.api.startFocus(taskInputEl.value.trim(), selectedMode);
+  await window.api.startFocus(taskInputEl.value.trim(), selectedMode, categorySelectEl.value);
 }
 
 async function onStartBreak() {

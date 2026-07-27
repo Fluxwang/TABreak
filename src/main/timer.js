@@ -3,6 +3,12 @@ const { EventEmitter } = require('events');
 const DEFAULT_FOCUS_MS = 60 * 60 * 1000;
 const DEFAULT_BREAK_MS = 15 * 60 * 1000;
 
+// 专注类别：开启专注会话时主动声明的意图分类，决定网页端呈现哪个状态场景。
+// 它是声明而非观测，因此和专注会话同源、同样可信——网页端不检测前台窗口。
+// 取值是与 WebTABreak 的契约，见其 docs/status-push-protocol.md。
+const FOCUS_CATEGORIES = ['coding', 'writing', 'learning', 'exercise'];
+const DEFAULT_FOCUS_CATEGORY = 'coding';
+
 class TimerEngine extends EventEmitter {
   constructor() {
     super();
@@ -17,6 +23,7 @@ class TimerEngine extends EventEmitter {
     this.runningSince = null;
     this.intervalId = null;
     this.taskName = '';
+    this.focusCategory = DEFAULT_FOCUS_CATEGORY;
     this.startedAt = null;
   }
 
@@ -29,6 +36,7 @@ class TimerEngine extends EventEmitter {
       focusDurationMs: this.focusDurationMs,
       breakDurationMs: this.breakDurationMs,
       taskName: this.taskName,
+      focusCategory: this.focusCategory,
       startedAt: this.startedAt,
     };
   }
@@ -41,13 +49,17 @@ class TimerEngine extends EventEmitter {
     return this.getSnapshot();
   }
 
-  startFocus(taskName, mode) {
+  startFocus(taskName, mode, focusCategory) {
     if (this.state !== 'idle' && this.state !== 'breaking' && this.state !== 'breakEnded') {
       return this.getSnapshot();
     }
+    // 从休息接续下一轮时沿用上一轮的声明，与 taskName / mode 同一条规则。
     if (this.state === 'idle') {
       if (typeof taskName === 'string') this.taskName = taskName.trim();
       this.mode = mode === 'stopwatch' ? 'stopwatch' : 'countdown';
+      this.focusCategory = FOCUS_CATEGORIES.includes(focusCategory)
+        ? focusCategory
+        : DEFAULT_FOCUS_CATEGORY;
     }
     this.startedAt = Date.now();
     if (this.mode === 'stopwatch') {
@@ -121,6 +133,7 @@ class TimerEngine extends EventEmitter {
     this.elapsedMs = 0;
     this.runningSince = null;
     this.taskName = '';
+    this.focusCategory = DEFAULT_FOCUS_CATEGORY;
     this.startedAt = null;
     this._emitChange();
     return this.getSnapshot();
@@ -202,4 +215,10 @@ class TimerEngine extends EventEmitter {
   }
 }
 
-module.exports = { TimerEngine, DEFAULT_FOCUS_MS, DEFAULT_BREAK_MS };
+module.exports = {
+  TimerEngine,
+  DEFAULT_FOCUS_MS,
+  DEFAULT_BREAK_MS,
+  FOCUS_CATEGORIES,
+  DEFAULT_FOCUS_CATEGORY,
+};

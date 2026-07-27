@@ -18,6 +18,10 @@ const gcalClientSecretEl = document.getElementById('gcalClientSecret');
 const gcalStatusTextEl = document.getElementById('gcalStatusText');
 const gcalConnectBtnEl = document.getElementById('gcalConnectBtn');
 const segCalendarTargetEl = document.getElementById('segCalendarTarget');
+const swSpotifyEl = document.getElementById('swSpotify');
+const spotifyClientIdEl = document.getElementById('spotifyClientId');
+const spotifyStatusTextEl = document.getElementById('spotifyStatusText');
+const spotifyConnectBtnEl = document.getElementById('spotifyConnectBtn');
 const swWebSyncEl = document.getElementById('swWebSync');
 const webSyncEndpointEl = document.getElementById('webSyncEndpoint');
 const webSyncSecretEl = document.getElementById('webSyncSecret');
@@ -100,6 +104,8 @@ async function init() {
   gcalClientSecretEl.value = settings.googleCalendar.clientSecret;
   highlightSeg(segCalendarTargetEl, settings.googleCalendar.calendarTarget);
 
+  setSwitch(swSpotifyEl, settings.spotify.enabled);
+  spotifyClientIdEl.value = settings.spotify.clientId;
   setSwitch(swWebSyncEl, settings.webSync.enabled);
   webSyncEndpointEl.value = settings.webSync.endpoint;
   webSyncSecretEl.value = settings.webSync.secret;
@@ -207,6 +213,14 @@ async function init() {
   webSyncSecretEl.onchange = () => {
     window.api.setSettings({ webSync: { secret: webSyncSecretEl.value.trim() } });
   };
+  swSpotifyEl.onclick = () => {
+    const next = !isOn(swSpotifyEl);
+    setSwitch(swSpotifyEl, next);
+    window.api.setSettings({ spotify: { enabled: next } });
+  };
+  spotifyClientIdEl.onchange = () => {
+    window.api.setSettings({ spotify: { clientId: spotifyClientIdEl.value.trim() } });
+  };
 
   segCalendarTargetEl.querySelectorAll('.seg-opt').forEach((btn) => {
     btn.onclick = () => {
@@ -240,6 +254,34 @@ async function init() {
     } else {
       renderGoogleCalendarStatus(false);
       gcalStatusTextEl.textContent = result.error || '连接失败';
+    }
+  };
+
+  function renderSpotifyStatus(connected) {
+    spotifyStatusTextEl.textContent = connected ? '已连接' : '未连接';
+    spotifyConnectBtnEl.textContent = connected ? '断开' : '连接';
+    spotifyConnectBtnEl.classList.toggle('connected', connected);
+    spotifyConnectBtnEl.dataset.connected = connected ? '1' : '';
+  }
+
+  const spotifyStatus = await window.api.getSpotifyStatus();
+  renderSpotifyStatus(spotifyStatus.connected);
+
+  spotifyConnectBtnEl.onclick = async () => {
+    if (spotifyConnectBtnEl.dataset.connected) {
+      await window.api.disconnectSpotify();
+      renderSpotifyStatus(false);
+      return;
+    }
+    spotifyConnectBtnEl.disabled = true;
+    spotifyStatusTextEl.textContent = '等待浏览器授权中…';
+    const result = await window.api.connectSpotify();
+    spotifyConnectBtnEl.disabled = false;
+    if (result.success) {
+      renderSpotifyStatus(true);
+    } else {
+      renderSpotifyStatus(false);
+      spotifyStatusTextEl.textContent = result.error || '连接失败';
     }
   };
 

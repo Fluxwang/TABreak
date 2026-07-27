@@ -235,6 +235,24 @@ body {
   color: var(--text-muted);
 }
 
+.task-input-wrap select {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-family: inherit;
+  cursor: pointer;
+  appearance: none;
+}
+
+.task-input-wrap select option {
+  background: var(--input-bg);
+  color: var(--text-primary);
+}
+
 .start-button {
   width: 100%;
   height: 46px;

@@ -3,7 +3,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   getState: () => ipcRenderer.invoke('get-state'),
   setDurations: (payload) => ipcRenderer.invoke('set-durations', payload),
-  startFocus: (taskName, mode) => ipcRenderer.invoke('start-focus', { taskName, mode }),
+  startFocus: (taskName, mode, focusCategory) =>
+    ipcRenderer.invoke('start-focus', { taskName, mode, focusCategory }),
   startBreak: () => ipcRenderer.invoke('start-break'),
   continueFocus: () => ipcRenderer.invoke('continue-focus'),
   completeFocus: () => ipcRenderer.invoke('complete-focus'),
@@ -21,6 +22,9 @@ contextBridge.exposeInMainWorld('api', {
   getGoogleCalendarStatus: () => ipcRenderer.invoke('get-google-calendar-status'),
   connectGoogleCalendar: () => ipcRenderer.invoke('connect-google-calendar'),
   disconnectGoogleCalendar: () => ipcRenderer.invoke('disconnect-google-calendar'),
+  getSpotifyStatus: () => ipcRenderer.invoke('get-spotify-status'),
+  connectSpotify: () => ipcRenderer.invoke('connect-spotify'),
+  disconnectSpotify: () => ipcRenderer.invoke('disconnect-spotify'),
   onStateUpdate: (callback) => {
     ipcRenderer.on('state-update', (_event, snapshot) => callback(snapshot));
   },

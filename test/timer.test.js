@@ -117,3 +117,45 @@ test('rejects invalid duration values', () => {
   timer.setDurations({ focusDurationMs: Number.NaN });
   assert.equal(timer.focusDurationMs, original);
 });
+
+test('records the declared focus category', () => {
+  const timer = new TimerEngine();
+  timer.startFocus('写文档', 'countdown', 'writing');
+  assert.equal(timer.getSnapshot().focusCategory, 'writing');
+  timer._clearInterval();
+});
+
+test('falls back to coding when no category is declared', () => {
+  const timer = new TimerEngine();
+  timer.startFocus('x', 'countdown');
+  assert.equal(timer.getSnapshot().focusCategory, 'coding');
+  timer._clearInterval();
+});
+
+test('rejects an unknown category rather than passing it through', () => {
+  const timer = new TimerEngine();
+  timer.startFocus('x', 'countdown', 'gardening');
+  assert.equal(timer.getSnapshot().focusCategory, 'coding');
+  timer._clearInterval();
+});
+
+// 从休息接续下一轮时沿用上一轮的声明，与 taskName / mode 同一条规则。
+test('keeps the category when continuing focus after a break', () => {
+  const timer = new TimerEngine();
+  timer.setDurations({ focusDurationMs: 60_000, breakDurationMs: 60_000 });
+  timer.startFocus('跑步', 'countdown', 'exercise');
+  timer._clearInterval();
+  timer.state = 'focusEnded';
+  timer.startBreak();
+  timer._clearInterval();
+  timer.continueFocus();
+  assert.equal(timer.getSnapshot().focusCategory, 'exercise');
+  timer._clearInterval();
+});
+
+test('resets the category when a focus session is cancelled', () => {
+  const timer = new TimerEngine();
+  timer.startFocus('跑步', 'countdown', 'exercise');
+  timer.cancelFocus();
+  assert.equal(timer.getSnapshot().focusCategory, 'coding');
+});

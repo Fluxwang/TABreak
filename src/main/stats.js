@@ -1,5 +1,6 @@
 const path = require('path');
 const { readJson, writeJsonAtomic } = require('./jsonStore');
+const { FOCUS_CATEGORIES } = require('./timer');
 
 function getStatsPath() {
   const { app } = require('electron');
@@ -15,12 +16,14 @@ function saveSessions(sessions) {
   writeJsonAtomic(getStatsPath(), sessions);
 }
 
-function recordSession({ durationMs, taskName, startedAt }) {
+function recordSession({ durationMs, taskName, startedAt, category }) {
   const sessions = loadSessions();
   const session = {
     completedAt: new Date().toISOString(),
     durationMs,
     taskName: taskName || '',
+    // 早于专注类别存在的记录没有这个字段，读取时会得到 null——那是事实，不补默认值。
+    category: FOCUS_CATEGORIES.includes(category) ? category : null,
   };
   if (startedAt) {
     session.startedAt = startedAt;
@@ -94,12 +97,41 @@ function summarizeSessions(sessions, now = new Date()) {
   return { todayCount, todayMinutes, streakDays, week };
 }
 
+// 今日专注时段。「今天」按本地时区判定——服务器可能在别的时区，凌晨会算错。
+//
+// 归属哪一天用 completedAt，与 summarizeSessions 保持一致：否则一段 23:50 开始、
+// 次日 00:10 结束的会话，会出现在今日累计里却不出现在时段列表里。
+function collectTodaySessions(sessions, now = new Date()) {
+  const todayKey = toDateKey(now);
+  return sessions
+    .filter((session) => Number.isFinite(session.durationMs) && session.durationMs > 0)
+    .filter((session) => {
+      const completedAt = new Date(session.completedAt).getTime();
+      return Number.isFinite(completedAt) && toDateKey(new Date(completedAt)) === todayKey;
+    })
+    // 没有起始时刻就画不出时段。早期记录可能缺它，如实略过而非猜一个。
+    .filter((session) => Number.isFinite(new Date(session.startedAt).getTime()))
+    .map((session) => ({
+      startedAt: new Date(session.startedAt).toISOString(),
+      durationMs: session.durationMs,
+      category: FOCUS_CATEGORIES.includes(session.category) ? session.category : null,
+      taskName: session.taskName || '',
+    }))
+    .sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+}
+
 function getStatsSummary() {
   return summarizeSessions(loadSessions());
 }
 
+function getTodaySessions() {
+  return collectTodaySessions(loadSessions());
+}
+
 module.exports = {
+  collectTodaySessions,
   getStatsSummary,
+  getTodaySessions,
   getUnsyncedSessions,
   loadSessions,
   recordSession,

@@ -32,10 +32,15 @@ const DEFAULTS = {
     endpoint: '',
     secret: '',
   },
+  // 走 Authorization Code + PKCE，因此只需要 Client ID，没有 clientSecret 可存。
+  spotify: {
+    enabled: false,
+    clientId: '',
+  },
 };
 
 // 嵌套设置在 IPC 里以局部补丁形式到达，需要与现有值合并而非整体替换。
-const NESTED_KEYS = ['googleCalendar', 'webSync'];
+const NESTED_KEYS = ['googleCalendar', 'webSync', 'spotify'];
 
 function numberInRange(value, fallback, min, max) {
   const parsed = Number(value);
@@ -45,6 +50,7 @@ function numberInRange(value, fallback, min, max) {
 function normalizeSettings(value = {}) {
   const googleCalendar = value.googleCalendar || {};
   const webSync = value.webSync || {};
+  const spotify = value.spotify || {};
   return {
     autoLaunch: typeof value.autoLaunch === 'boolean' ? value.autoLaunch : DEFAULTS.autoLaunch,
     minimizeToTray: typeof value.minimizeToTray === 'boolean' ? value.minimizeToTray : DEFAULTS.minimizeToTray,
@@ -75,6 +81,10 @@ function normalizeSettings(value = {}) {
       enabled: typeof webSync.enabled === 'boolean' ? webSync.enabled : DEFAULTS.webSync.enabled,
       endpoint: typeof webSync.endpoint === 'string' ? webSync.endpoint.trim() : '',
       secret: typeof webSync.secret === 'string' ? webSync.secret.trim() : '',
+    },
+    spotify: {
+      enabled: typeof spotify.enabled === 'boolean' ? spotify.enabled : DEFAULTS.spotify.enabled,
+      clientId: typeof spotify.clientId === 'string' ? spotify.clientId.trim() : '',
     },
   };
 }
